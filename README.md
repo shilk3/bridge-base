@@ -22,4 +22,6 @@ There is no build step and nothing to install.
 
 - `js/puzzle.js`: puzzle generator, solver and hints
 - `js/game.js`: campaign rules, with all the tunable numbers near the top
+- `handbook.html`: every mechanic explained, reading its numbers from `js/game.js`
+- `js/art.js`: department icons and platform shapes
 - `js/ui.js`, `style.css`, `index.html`: drawing and input

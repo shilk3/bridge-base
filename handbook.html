@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Bridge Base handbook</title>
+<meta name="claude:search" content="The rules and mechanics guide for Bridge Base, a browser game mixing Bridges (Hashiwokakero) puzzles with sea base building. Explains puzzles, departments, crew, bridge bonuses, operations, odds, research and sectors, with an odds calculator. Turquoise and orange, with drawn platforms.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Stencil+One&family=Saira:wght@400;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0b2b31);--ink:light-dark(#0b3038,#e6f5f2);--soft:light-dark(#4a6a70,#9fc0c0);--line:light-dark(#cfe3e2,#1f4a51);--tint:light-dark(#e4f4f2,#123a41);--sea:light-dark(#22a6a1,#0d5a62);--deep:light-dark(#148783,#08444c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Saira,"Segoe UI",sans-serif;overflow-x:clip}
+h1,h2{font-family:"Saira Stencil One",Impact,sans-serif;font-weight:400;line-height:1.05;margin:0}
+h1{font-size:clamp(34px,6vw,52px)}h2{font-size:32px}h3{font-size:19px;margin:0}
+p,ul,ol{margin:0;max-width:66ch}ul,ol{padding-left:22px}li+li{margin-top:6px}
+header,section{padding:clamp(28px,5vw,56px) max(16px,calc(50vw - 540px));display:grid;gap:18px}
+header{background:#f0602b;color:#2a0d02;padding-bottom:28px}h1{color:#fff}
+nav{display:flex;gap:4px 20px;flex-wrap:wrap}nav a{color:inherit;font-weight:700;padding:10px 0}
+.sea{background:var(--sea)}.sea>div{background:var(--bg);padding:20px;border-radius:6px;display:grid;gap:12px;align-content:start}
+.two{grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));align-items:center}
+.sea svg.chart{width:100%;max-height:420px}
+.tint{background:var(--tint)}
+.depts{display:grid;gap:14px}.depts div{display:grid;grid-template-columns:64px minmax(0,1fr);gap:14px;align-items:center}
+.depts svg{width:64px;height:64px;border-radius:6px}
+.bd0{background:#f58a62}.bd1{background:#7fb2f0}.bd2{background:#c39be6}.bd3{background:#f7cf52}.bd4{background:#e3ecea}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{text-align:left;padding:10px 10px 10px 0;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--soft);font-weight:600}
+.n{text-align:right}.n+*{padding-left:16px}
+.odds{display:grid;gap:10px;max-width:560px}.odds output{font:400 56px/1 "Saira Stencil One",Impact,sans-serif}
+input{width:100%;height:44px;accent-color:#f0602b}:focus-visible{outline:3px solid currentColor;outline-offset:3px}
+@media(max-width:600px){table{font-size:14px}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Bridge Base handbook</h1>
+  <p>Solve a Bridges puzzle and the solution becomes your sea base. Staff it, launch operations from it, and earn the next stretch of water.</p>
+  <nav><a href="#puzzles">Puzzles</a><a href="#base">Base</a><a href="#crew">Crew</a><a href="#operations">Operations</a><a href="#lab">Lab</a><a href="#campaign">Campaign</a></nav>
+</header>
+
+<section class="sea two" id="puzzles">
+  <svg class="chart" id="chart" viewBox="0 0 500 400" role="img" aria-label="A solved puzzle: every platform has as many bridges as its number"></svg>
+  <div>
+    <h2>Every sector is a puzzle</h2>
+    <ul>
+      <li>Give each platform exactly as many bridges as its number.</li>
+      <li>Bridges run straight, across or down, to the next platform in line.</li>
+      <li>At most two bridges join the same pair, and bridges never cross.</li>
+      <li>Every platform must end up connected in one base.</li>
+    </ul>
+    <p>Each puzzle has one solution, and you never need to guess. A platform turns white when its number is met and dark red when it has too many.</p>
+  </div>
+</section>
+<section>
+  <h3>Building bridges</h3>
+  <p>Drag from a platform towards the next one, or tap the gap between them. Each go adds a bridge: none, one, two, then back to none. Undo and Clear are free.</p>
+  <h3>Hints</h3>
+  <p id="hints"></p>
+</section>
+
+<section class="tint" id="base">
+  <h2>The solution is your base</h2>
+  <p>A platform’s number is also how many crew it holds. Tap a finished platform to choose its department. You can change it at any time for free, and the crew stay where they are.</p>
+  <div class="depts" id="depts"></div>
+  <h3>Bridges boost matching neighbours</h3>
+  <p id="links"></p>
+</section>
+
+<section id="crew">
+  <h2>Crew do the work</h2>
+  <p>Everyone has a grade in each of the five departments, from E (1 point) through D, C, B and A to S (6 points). A platform’s output is its crew’s points in that department, plus its bridge boost. Better recruits turn up as you win story operations.</p>
+  <ul>
+    <li><b>Fill with best fit</b> staffs one platform from the barracks.</li>
+    <li><b>Reassign everyone for best fit</b> reshuffles the whole crew across the departments you have set.</li>
+    <li>Crew in the barracks produce nothing.</li>
+  </ul>
+  <h3>Room for recruits</h3><p id="room"></p>
+  <h3>Wounds</h3><p id="wounds"></p>
+</section>
+
+<section class="tint" id="operations">
+  <h2>One operation a day</h2>
+  <p>Each day offers three new side operations: one for funds, one for recruits and one for research. A story operation joins them once your newest sector is built. Launching any of them, or resting, ends the day and collects your base’s income.</p>
+  <h3>Power and odds</h3>
+  <p id="power"></p>
+  <div class="odds"><label for="ratio">Your power compared with what the operation needs: <b id="pct"></b></label><input id="ratio" type="range" min="10" max="150" value="100"><div><output id="odds" for="ratio"></output> chance of success</div></div>
+  <h3>Side operation rewards</h3>
+  <p>They need less power than the current story operation, and harder ones pay more funds or research. All rewards grow with every story operation you win.</p>
+  <table><thead><tr><th>Story wins</th><th class="n">Funds</th><th class="n">Recruits</th><th class="n">Research</th></tr></thead><tbody id="side"></tbody></table>
+</section>
+
+<section id="lab">
+  <h2>Research upgrades</h2>
+  <p>Lab output arrives as research every day, and some side operations bring more. Upgrades are permanent and can be bought in any order.</p>
+  <table><thead><tr><th>Upgrade</th><th>Effect</th><th class="n">Research</th></tr></thead><tbody id="tech"></tbody></table>
+</section>
+
+<section class="tint" id="campaign">
+  <h2>Seven sectors to open water</h2>
+  <p id="begin"></p>
+  <p>To open the next sector, finish the current puzzle, win its story operation and pay for the building rights. Win the seventh story operation to win the campaign. You can keep running the base afterwards.</p>
+  <table><thead><tr><th>Sector</th><th class="n">Platforms</th><th class="n">Cost in funds</th></tr></thead><tbody id="sectors"></tbody></table>
+  <table><thead><tr><th>Story operation</th><th class="n">Power needed</th><th>Reward</th></tr></thead><tbody id="story"></tbody></table>
+  <h3>Saving</h3>
+  <p>The game saves after every move, in the browser you play in. A Home Screen version on iPhone keeps a separate save from Safari. Starting a new campaign creates new puzzles and erases the old base.</p>
+</section>
+
+<script type="module">
+import { RULES as R, DEPTS, SECTORS, STORY, TECH, oddsFor, storyReward } from './js/game.js';
+import { icon, oct } from './js/art.js';
+const $ = id => document.getElementById(id), pc = v => Math.round(v * 100) + '%';
+const rows = (id, list) => { $(id).innerHTML = list.map(r => `<tr>${r.map(c => `<td${typeof c === 'number' || /^\d+ to \d+$/.test(c) ? ' class="n"' : ''}>${c}</td>`).join('')}</tr>`).join(''); };
+
+$('hints').textContent = `A hint builds one bridge you can be sure of and explains why, or takes down a wrong one. You start with ${R.startHints} and earn at least 1 a day, plus 1 for every ${R.hintPer} points of Intel output. You can hold ${R.maxHints}.`;
+const more = [
+  'Its full output counts towards operation power. Strike crew are the ones who can be wounded.',
+  `Half its output counts towards operation power. Every ${R.hintPer} points also earns an extra puzzle hint each day.`,
+  'Its output becomes research every day.',
+  `Each point of output earns ${R.fundsPer} funds a day, on top of a basic ${R.baseFunds}.`,
+  `Every ${R.healPer} points of output takes a day off healing time.`,
+];
+$('depts').innerHTML = DEPTS.map((d, i) => `<div>${icon(i)}<p><b>${d.name}.</b> ${more[i]}</p></div>`).join('');
+$('links').textContent = `When a bridge joins two platforms of the same department, both gain ${pc(R.link)} output. A double bridge counts twice, so a pair joined by one gains ${pc(R.link * 2)} each. Bonuses add up across all of a platform’s bridges, and Steel trusses raise each one to ${pc(R.trussLink)}.`;
+$('room').textContent = `Your crew limit is every bed on your finished platforms plus ${R.barracks} in the barracks. Recruits you have no room for are lost, so build new sectors before you fill up.`;
+$('wounds').textContent = `A failed operation wounds one to three Strike crew, more later in the campaign. A success still has a ${pc(R.hurtOnWin)} chance of wounding one. Wounded crew keep their bed but produce nothing for up to ${R.healDays} days. Medical shortens that, to 1 day at best. Nobody dies.`;
+$('power').textContent = `Power is all your Strike output, half your Intel output, and any upgrades. Matching the power an operation needs gives you a ${pc(R.evenOdds)} chance. The odds never go below ${pc(R.minOdds)} or above ${pc(R.maxOdds)}.`;
+$('begin').textContent = `You begin with ${R.startCrew} crew, ${R.startFunds} funds and the first sector already paid for.`;
+const lo = 0.6 + R.sideMin, hi = 0.6 + R.sideMax;
+rows('side', STORY.map((_, n) => [n, `${Math.round((110 + 95 * n) * lo / 10) * 10} to ${Math.round((110 + 95 * n) * hi / 10) * 10}`, `${2 + n} to ${3 + n}`, `${Math.round((14 + 14 * n) * lo)} to ${Math.round((14 + 14 * n) * hi)}`]));
+$('side').querySelectorAll('td:first-child').forEach(c => { c.className = ''; });
+rows('tech', TECH.map(t => [t.name, t.does, t.rp]));
+rows('sectors', SECTORS.map(s => [s.name, s.n, s.cost]));
+rows('story', STORY.map((s, n) => { const w = storyReward(n); return [s.name, s.diff, `${w.reward} recruits, ${w.cash} funds`]; }));
+const odds = () => { const v = +$('ratio').value; $('pct').textContent = v + '%'; $('odds').textContent = pc(oddsFor(v, 100)); };
+$('ratio').addEventListener('input', odds); odds();
+
+const isl = [[70, 70, 'f0602b', '8d2f0d'], [410, 70, 'f7cf52', 'a3720b'], [70, 310, 'c39be6', '6b3a96'], [410, 310, '7fb2f0', '2f5f9e'], [240, 190, 'fdfdf9', '7d9a9b'], [410, 190, 'fdfdf9', '7d9a9b']];
+const spans = [[0, 1, 2], [0, 2, 1], [1, 5, 1], [2, 3, 1], [5, 3, 1], [4, 5, 2]];
+$('chart').innerHTML = spans.map(([a, b, n]) => (n === 2 ? [-10, 10] : [0]).map(o => {
+  const [x, y] = isl[a], [u, v] = isl[b], f = y === v, d = `M${x + (f ? 0 : o)} ${y + (f ? o : 0)}L${u + (f ? 0 : o)} ${v + (f ? o : 0)}`;
+  return `<path d="${d}" stroke="var(--deep)" stroke-width="13" transform="translate(5 9)"/><path d="${d}" stroke="#eaf3ef" stroke-width="11"/><path d="${d}" stroke="#6d8f92" stroke-width="9" stroke-dasharray="3 9"/>`;
+}).join('')).join('') + isl.map(([x, y, c, l], i) => {
+  const n = spans.reduce((t, s) => t + (s[0] === i || s[1] === i ? s[2] : 0), 0);
+  return `<g transform="translate(${x} ${y})"><path d="${oct(44)}" fill="var(--deep)" transform="translate(9 16)"/><path d="${oct(44)}" fill="#${l}" transform="translate(0 8)"/><path d="${oct(44)}" fill="#${c}"/><text y="16" text-anchor="middle" font-family="Saira Stencil One,Impact" font-size="46" fill="#0b3038">${n}</text></g>`;
+}).join('');
+</script>
+</body>
+</html>

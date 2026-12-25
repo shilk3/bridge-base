@@ -8,6 +8,17 @@ export const DEPTS = [
   { id: 'supply', name: 'Supply', does: 'Earns 5 funds a day for each point of output.' },
   { id: 'medical', name: 'Medical', does: 'Gets wounded crew back sooner.' },
 ];
+// Numbers shared by the rules and handbook.html.
+export const RULES = {
+  startFunds: 150, startCrew: 6, startHints: 3,
+  link: 0.15, trussLink: 0.25, barracks: 8, bunks: 16,
+  baseFunds: 40, fundsPer: 5, hintPer: 12, maxHints: 9, healDays: 4, healPer: 10,
+  evenOdds: 0.7, slope: 0.8, minOdds: 0.05, maxOdds: 0.97, hurtOnWin: 0.2,
+  suits: 8, hover: 35, sideMin: 0.45, sideMax: 0.95,
+};
+export const oddsFor = (power, diff) => clamp(RULES.evenOdds + (power / diff - 1) * RULES.slope, RULES.minOdds, RULES.maxOdds);
+export const storyReward = n => ({ reward: 3 + n * 2, cash: 150 + n * 150 });
+
 export const GRADES = ' EDCBAS';
 
 export const SECTORS = [
@@ -61,8 +72,8 @@ export function recruit(S) {
 }
 
 export function newGame(seed = Math.floor(Math.random() * 1e9)) {
-  const S = { v: 1, seed, day: 1, funds: 150, rp: 0, hints: 3, story: 0, won: false, sectors: [], crew: [], tech: [], ops: [], log: [], nextId: 1 };
-  for (let i = 0; i < 6; i++) S.crew.push(recruit(S));
+  const S = { v: 1, seed, day: 1, funds: RULES.startFunds, rp: 0, hints: RULES.startHints, story: 0, won: false, sectors: [], crew: [], tech: [], ops: [], log: [], nextId: 1 };
+  for (let i = 0; i < RULES.startCrew; i++) S.crew.push(recruit(S));
   // Guarantee a playable opening: two people who can fight.
   S.crew[0].apt[0] = 4; S.crew[1].apt[0] = 3;
   openSector(S);
@@ -98,7 +109,7 @@ export const has = (S, id) => S.tech.includes(id);
 export const crewById = (S, id) => S.crew.find(c => c.id === id);
 export const platforms = S => S.sectors.flatMap((s, k) => s.solved ? s.plats.map((pl, i) => ({ k, i, s, pl, cap: s.p.isl[i][2] })) : []);
 export const beds = S => platforms(S).reduce((a, q) => a + q.cap, 0);
-export const barracks = S => has(S, 'bunks') ? 16 : 8;
+export const barracks = S => has(S, 'bunks') ? RULES.bunks : RULES.barracks;
 export const idle = S => {
   const busy = new Set(platforms(S).flatMap(q => q.pl.crew));
   return S.crew.filter(c => !busy.has(c.id));
@@ -112,7 +123,7 @@ export function matching(s, i) {
     return j >= 0 && s.plats[j].dept === d ? n + s.vals[e] : n;
   }, 0);
 }
-export const linkRate = S => has(S, 'truss') ? 0.25 : 0.15;
+export const linkRate = S => has(S, 'truss') ? RULES.trussLink : RULES.link;
 
 export function output(S, s, i) {
   const pl = s.plats[i];
@@ -127,10 +138,10 @@ export function totals(S) {
   const t = out.map(Math.round);
   return {
     out: t,
-    power: t[0] + Math.round(t[1] / 2) + (has(S, 'suits') ? 8 : 0) + (has(S, 'hover') ? 35 : 0),
-    income: 40 + t[3] * 5,
-    hints: 1 + Math.floor(t[1] / 12) + (has(S, 'sonar') ? 1 : 0),
-    heal: clamp(4 - Math.floor(t[4] / 10) - (has(S, 'surgeon') ? 1 : 0), 1, 4),
+    power: t[0] + Math.round(t[1] / 2) + (has(S, 'suits') ? RULES.suits : 0) + (has(S, 'hover') ? RULES.hover : 0),
+    income: RULES.baseFunds + t[3] * RULES.fundsPer,
+    hints: 1 + Math.floor(t[1] / RULES.hintPer) + (has(S, 'sonar') ? 1 : 0),
+    heal: clamp(RULES.healDays - Math.floor(t[4] / RULES.healPer) - (has(S, 'surgeon') ? 1 : 0), 1, RULES.healDays),
   };
 }
 
@@ -175,7 +186,7 @@ export function autoStaff(S) {
 export function rollOps(S) {
   const base = STORY[Math.min(S.story, 6)].diff;
   S.ops = Object.keys(SIDE).map(kind => {
-    const f = 0.45 + Math.random() * 0.5, n = S.story;
+    const f = RULES.sideMin + Math.random() * (RULES.sideMax - RULES.sideMin), n = S.story;
     const reward = kind === 'funds' ? Math.round((110 + 95 * n) * (0.6 + f) / 10) * 10
       : kind === 'crew' ? 2 + n + (f > 0.7 ? 1 : 0)
       : Math.round((14 + 14 * n) * (0.6 + f));
@@ -184,9 +195,9 @@ export function rollOps(S) {
 }
 
 export const storyOp = S => S.story < STORY.length && S.sectors[S.story]?.solved
-  ? { kind: 'story', ...STORY[S.story], reward: 3 + S.story * 2, cash: 150 + S.story * 150 } : null;
+  ? { kind: 'story', ...STORY[S.story], ...storyReward(S.story) } : null;
 
-export const chance = (S, op) => clamp(0.7 + (totals(S).power / op.diff - 1) * 0.8, 0.05, 0.97);
+export const chance = (S, op) => oddsFor(totals(S).power, op.diff);
 
 function note(S, text, good) { S.log.unshift({ day: S.day, text, good }); S.log.length = Math.min(S.log.length, 30); }
 
@@ -223,7 +234,7 @@ export function runOp(S, op) {
       gains.push(got ? `${got} recruit${got > 1 ? 's' : ''}` : 'recruits, but no bunk was free');
     }
     if (op.kind === 'story') { S.story++; if (S.story === STORY.length) S.won = true; }
-    const hurt = Math.random() < 0.2 ? wound(S, 1) : [];
+    const hurt = Math.random() < RULES.hurtOnWin ? wound(S, 1) : [];
     text = `${op.name}: success. You gained ${gains.join(' and ')}.${hurt.length ? ` ${hurt[0]} was wounded.` : ''}`;
   } else {
     const hurt = wound(S, 1 + Math.min(2, Math.floor(S.story / 2)));
@@ -239,7 +250,7 @@ export function endDay(S) {
   S.day++;
   S.funds += t.income;
   S.rp += t.out[2];
-  S.hints = Math.min(9, Math.max(S.hints, Math.min(9, S.hints + t.hints)));
+  S.hints = Math.min(RULES.maxHints, S.hints + t.hints);
   for (const c of S.crew) if (c.hurt) c.hurt--;
   rollOps(S);
 }
