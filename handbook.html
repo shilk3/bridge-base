@@ -87,8 +87,8 @@ input{width:100%;height:44px;accent-color:#f0602b}:focus-visible{outline:3px sol
   <h3>Every launch is a puzzle</h3>
   <p>Launching gives you a new Bridges puzzle to solve. Bridges you build here are final, and a wrong one is a mistake.</p>
   <ul>
-    <li><b>Plan.</b> Tap a gap, or drag, to plan one bridge, then two, then a cross that notes “no bridge here”. Planning never counts against you.</li>
-    <li><b>Build.</b> Press Build to commit the plan. If the solution has fewer bridges there, it is a mistake.</li>
+    <li><b>Plan.</b> Tap a gap, or drag, to plan one bridge, then two, then a cross that notes “no bridge here”. Plan as many gaps as you like, even the whole board. Planned bridges are yellow, count towards each platform’s number, and can be undone or cleared.</li>
+    <li><b>Build.</b> Press Build to commit everything you have planned. Correct bridges stay. Each gap with more bridges than the solution is one mistake, and what you planned there collapses.</li>
     <li><b>Take your time.</b> There is no time limit, and you can close the game and come back. Abandoning counts as a failure.</li>
   </ul>
   <h3>Power decides how many mistakes you survive</h3>
@@ -136,7 +136,7 @@ const more = [
 $('depts').innerHTML = DEPTS.map((d, i) => `<div>${icon(i)}<p><b>${d.name}.</b> ${more[i]}</p></div>`).join('');
 $('links').textContent = `When a bridge joins two platforms of the same department, both gain ${pc(R.link)} output. A double bridge counts twice, so a pair joined by one gains ${pc(R.link * 2)} each. Bonuses add up across all of a platform’s bridges, and Steel trusses raise each one to ${pc(R.trussLink)}.`;
 $('room').textContent = `Your crew limit is every bed on your finished platforms plus ${R.barracks} in the barracks. Recruits you have no room for are lost, so build new sectors before you fill up.`;
-$('wounds').textContent = `A failed operation wounds one to three Strike crew, more later in the campaign. If you succeed after making mistakes, each mistake wounds one. A simulated success has a ${pc(R.hurtOnWin)} chance of wounding one. Wounded crew keep their bed but produce nothing for up to ${R.healDays} days. Medical shortens that, to 1 day at best. Nobody dies. If wounds leave you without enough power to launch, send other crew to Strike or use the Rest button in Operations until they recover.`;
+$('wounds').innerHTML = `A failed operation wounds one to three Strike crew, more later in the campaign. If you succeed after making mistakes, each mistake wounds one. A simulated success has a ${pc(R.hurtOnWin)} chance of wounding one. Wounded crew keep their bed but produce nothing for up to ${R.healDays} days. Medical shortens that, to 1 day at best. Nobody dies. If wounds leave you without enough power to launch, send other crew to Strike or use the Rest button in Operations until they recover. If Strike has empty beds, Operations also offers a <b>Move crew to Strike</b> button, which moves as few people as it can.`;
 $('power').textContent = `Power is all your Strike output, half your Intel output, and any upgrades. Each operation has a difficulty to compare it with.`;
 rows('spare', [[`Under ${pc(R.minPower)}`, 'You cannot launch it'], [`${pc(R.minPower)} or more`, 'The first mistake fails it'], ...R.spareAt.map((v, i) => [`${pc(v)} or more`, `You survive ${i + 1} mistake${i ? 's' : ''}`])]);
 $('sizes').textContent = `Side operations have ${sideSize(0, R.sideMin)} to ${sideSize(0, R.sideMax)} platforms at the start and ${sideSize(6, R.sideMin)} to ${sideSize(6, R.sideMax)} by the last sector. Story operations grow from ${storySize(0)} to ${storySize(6)}. The game makes ${R.choices} puzzles each time and gives you the hardest.`;

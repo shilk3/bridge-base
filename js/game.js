@@ -94,6 +94,9 @@ export function migrate(S) {
   delete S.hints;
   S.tech = S.tech.map(t => t === 'sonar' ? 'spotter' : t);
   S.mission ??= null;
+  const m = S.mission;
+  if (m && !m.plan) { m.plan = m.draft ? { [m.draft.e]: m.draft.add } : {}; delete m.draft; }
+  if (typeof m?.bad === 'number') m.bad = [m.bad];
   for (const o of S.ops) o.n ??= sideSize(S.story, 0.7);
   return S;
 }
@@ -185,6 +188,30 @@ export function fill(S, k, i) {
 }
 // How suited someone is to a department, discounting people who are better used elsewhere.
 const fit = (c, d) => c.apt[d] * 2 - Math.max(...c.apt);
+
+// When power is too low to launch, the fewest crew to move into empty Strike beds to fix it.
+// Returns null when that isn't the problem or wouldn't help.
+export function reinforcement(S) {
+  const story = storyOp(S), op = story || [...S.ops].sort((a, b) => a.diff - b.diff)[0];
+  if (S.mission || canLaunch(S, op) || (!story && canLaunchAny(S))) return null;
+  const T = structuredClone(S), moves = [], before = totals(S).power;
+  const spots = platforms(T).filter(q => q.pl.dept === 0).sort((a, b) => matching(b.s, b.i) - matching(a.s, a.i));
+  const busy = new Map(platforms(T).flatMap(q => q.pl.crew.map(id => [id, q.pl.dept])));
+  const gain = c => c.apt[0] - (busy.get(c.id) === 1 ? c.apt[1] / 2 : 0);
+  const free = T.crew.filter(c => !c.hurt && busy.get(c.id) !== 0 && gain(c) > 0).sort((a, b) => gain(b) - gain(a));
+  for (const q of spots) while (q.pl.crew.length < q.cap && free.length && !canLaunch(T, op)) {
+    const c = free.shift();
+    assign(T, q.k, q.i, c.id);
+    moves.push([q.k, q.i, c.id]);
+  }
+  const power = totals(T).power;
+  return power > before ? { moves, power, op, need: Math.ceil(op.diff * RULES.minPower), enough: canLaunch(T, op) } : null;
+}
+export function reinforce(S) {
+  const r = reinforcement(S);
+  r?.moves.forEach(([k, i, id]) => assign(S, k, i, id));
+  return r;
+}
 
 // Empty every platform, then place everyone where they are most useful.
 export function autoStaff(S) {
@@ -281,47 +308,49 @@ export function simulate(S, op) {
   return finishOp(S, op, won, RULES.simShare, won && Math.random() < RULES.hurtOnWin ? 1 : 0);
 }
 
-// Launch an operation as a puzzle. draft is the bridge being considered; no holds the player's own notes.
+// Launch an operation as a puzzle. plan maps gaps to bridges the player means to add; no holds their notes.
 export function startOp(S, op) {
   if (S.mission || !canLaunch(S, op)) return false;
   const p = puzzleOf(op.n, Math.floor(Math.random() * 1e9));
-  S.mission = { op, p, vals: p.edges.map(() => 0), no: [], draft: null, spare: spare(S, op), misses: 0, over: null };
+  S.mission = { op, p, vals: p.edges.map(() => 0), no: [], plan: {}, spare: spare(S, op), misses: 0, over: null };
   return true;
 }
 
-const room = (m, e) => Math.min(2 - m.vals[e], ...m.p.edges[e].map(i => m.p.isl[i][2] - count(m.p, m.vals, i)));
+// Bridges on the board counting both built and planned ones.
+export const withPlan = m => m.vals.map((v, e) => v + (m.plan[e] || 0));
+export const plannedCount = m => Object.values(m.plan).reduce((a, b) => a + b, 0);
 
 // Step a gap through: one more bridge, two more, "no bridge" note, nothing.
 export function plan(S, e) {
   const m = S.mission;
-  if (!m || m.over || blocked(m.p, m.vals, e)) return false;
-  const now = m.draft?.e === e ? m.draft.add : 0, noted = m.no.includes(e);
-  m.no = m.no.filter(q => q !== e);
-  m.draft = null;
-  if (noted) return true;
-  if (now < room(m, e)) m.draft = { e, add: now + 1 };
-  else m.no.push(e);
+  if (!m || m.over) return false;
+  const all = withPlan(m), now = m.plan[e] || 0;
+  if (blocked(m.p, all, e)) return false;
+  if (m.no.includes(e)) { m.no = m.no.filter(q => q !== e); return true; }
+  const room = Math.min(2 - all[e], ...m.p.edges[e].map(i => m.p.isl[i][2] - count(m.p, all, i)));
+  if (room > 0) m.plan[e] = now + 1;
+  else { delete m.plan[e]; m.no.push(e); }
   return true;
 }
 
-// Build the planned bridge for real. A wrong one collapses and uses up a spare mistake, or fails the operation.
+// Build every planned bridge. Right ones stay. Each gap with too many is a mistake, and its planned bridges collapse.
 export function build(S) {
   const m = S.mission;
-  if (!m?.draft || m.over) return null;
-  const { e, add } = m.draft;
-  m.draft = null;
-  if (m.vals[e] + add > m.p.sol[e]) {
-    m.misses++;
-    if (m.misses > m.spare) { m.bad = e; return close(S, false); }
-    return { miss: true };
+  if (!m || m.over || !plannedCount(m)) return null;
+  const bad = [];
+  for (const [key, add] of Object.entries(m.plan)) {
+    const e = +key;
+    if (m.vals[e] + add > m.p.sol[e]) bad.push(e); else m.vals[e] += add;
   }
-  m.vals[e] += add;
-  return status(m.p, m.vals).solved ? close(S, true) : { ok: true };
+  m.plan = {};
+  m.misses += bad.length;
+  if (m.misses > m.spare) { m.bad = bad; return close(S, false); }
+  return status(m.p, m.vals).solved ? close(S, true) : { misses: bad.length };
 }
 export const abandon = S => S.mission && !S.mission.over ? close(S, false) : null;
 function close(S, won) {
   const m = S.mission;
-  m.draft = null;
+  m.plan = {};
   m.over = finishOp(S, m.op, won, 1, m.misses);
   return m.over;
 }

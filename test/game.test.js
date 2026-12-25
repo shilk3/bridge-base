@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as G from '../js/game.js';
+import { blocked, count } from '../js/puzzle.js';
 import { play } from './bot.js';
 
 const built = () => {
@@ -76,9 +77,53 @@ test('planning is free, but one wrong bridge fails an underpowered operation', (
 test('extra power survives mistakes, and each one wounds someone', () => {
   const { S } = mission(1.5);
   assert.equal(S.mission.spare, 2);
-  assert.ok(place(S, wrongGap(S.mission), 1).miss);
+  assert.ok(place(S, wrongGap(S.mission), 1).misses === 1);
   assert.ok(solve(S).won);
   assert.equal(S.crew.filter(c => c.hurt).length, 1);
+});
+test('a plan can cover the whole board and is built in one go', () => {
+  const { S } = mission(0.8), m = S.mission;
+  m.p.sol.forEach((v, e) => { for (let k = 0; k < v; k++) assert.ok(G.plan(S, e)); });
+  assert.deepEqual(G.withPlan(m), m.p.sol);
+  assert.ok(m.vals.every(v => v === 0));
+  assert.ok(G.build(S).won);
+});
+test('a mixed plan keeps the right bridges and counts each wrong gap', () => {
+  const { S } = mission(1.5), m = S.mission, bad = wrongGap(m);
+  G.plan(S, bad);
+  const good = m.p.sol.findIndex((v, e) => v && !m.p.edges[e].some(i => m.p.edges[bad].includes(i)) && !blocked(m.p, G.withPlan(m), e));
+  G.plan(S, good);
+  assert.equal(G.build(S).misses, 1);
+  assert.deepEqual([m.vals[bad], m.vals[good], m.misses, G.plannedCount(m)], [0, 1, 1, 0]);
+});
+test('planning never overfills a platform or crosses another planned bridge', () => {
+  for (let r = 0; r < 10; r++) {
+    const { S } = mission(0.8), m = S.mission;
+    for (let k = 0; k < 300; k++) {
+      G.plan(S, Math.floor(Math.random() * m.vals.length));
+      const all = G.withPlan(m);
+      m.p.isl.forEach((q, i) => assert.ok(count(m.p, all, i) <= q[2]));
+      all.forEach((v, e) => assert.ok(v <= 2 && !(v && blocked(m.p, all, e))));
+    }
+  }
+});
+test('moving crew to Strike fixes low power with as few people as possible', () => {
+  const S = built(), big = S.sectors[0].p.isl.reduce((b, q, i, a) => q[2] > a[b][2] ? i : b, 0);
+  G.setDept(S, 0, big, 0);
+  S.crew.forEach(c => { c.apt[0] = 6; });
+  const r = G.reinforcement(S);
+  assert.ok(r.enough);
+  assert.equal(r.moves.length, 2); // 12 power needed, 6 each
+  assert.equal(G.totals(S).power, 0, 'only a preview');
+  G.reinforce(S);
+  assert.equal(G.totals(S).power, r.power);
+  assert.equal(G.reinforcement(S), null);
+});
+test('a mission saved with the old single-bridge plan still loads', () => {
+  const { S } = mission(0.8), e = wrongGap(S.mission);
+  delete S.mission.plan; S.mission.draft = { e, add: 1 };
+  G.migrate(S);
+  assert.deepEqual(S.mission.plan, { [e]: 1 });
 });
 test('operations below the minimum power cannot be launched', () => assert.equal(mission(0.7).started, false));
 test('simulating pays part of the reward, and never works on the story', () => {
