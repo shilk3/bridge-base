@@ -1,19 +1,20 @@
 // Campaign rules: crew, departments, operations, research. No DOM.
-import { generate, status } from './puzzle.js';
+import { blocked, count, generate, status } from './puzzle.js';
 
 export const DEPTS = [
   { id: 'strike', name: 'Strike', does: 'Adds its full output to operation power.' },
-  { id: 'intel', name: 'Intel', does: 'Adds half its output to power, and earns puzzle hints each day.' },
+  { id: 'intel', name: 'Intel', does: 'Adds half its output to power, and scouts extra side operations.' },
   { id: 'lab', name: 'Lab', does: 'Its output becomes research every day.' },
   { id: 'supply', name: 'Supply', does: 'Earns 5 funds a day for each point of output.' },
   { id: 'medical', name: 'Medical', does: 'Gets wounded crew back sooner.' },
 ];
 // Numbers shared by the rules and handbook.html.
 export const RULES = {
-  startFunds: 150, startCrew: 6, startHints: 3,
+  startFunds: 150, startCrew: 6,
   link: 0.15, trussLink: 0.25, barracks: 8, bunks: 16,
-  baseFunds: 40, fundsPer: 5, hintPer: 12, maxHints: 9, healDays: 4, healPer: 10,
+  baseFunds: 40, fundsPer: 5, scoutPer: 25, maxScouts: 3, healDays: 4, healPer: 10,
   evenOdds: 0.7, slope: 0.8, minOdds: 0.05, maxOdds: 0.97, hurtOnWin: 0.2,
+  minPower: 0.75, spareAt: [1, 1.5], simShare: 0.5, choices: 80,
   suits: 8, hover: 35, sideMin: 0.45, sideMax: 0.95,
 };
 export const oddsFor = (power, diff) => clamp(RULES.evenOdds + (power / diff - 1) * RULES.slope, RULES.minOdds, RULES.maxOdds);
@@ -22,13 +23,13 @@ export const storyReward = n => ({ reward: 3 + n * 2, cash: 150 + n * 150 });
 export const GRADES = ' EDCBAS';
 
 export const SECTORS = [
-  { name: 'Anchor Shoal', w: 5, h: 5, n: 5, cost: 0 },
-  { name: 'Gannet Reach', w: 6, h: 6, n: 7, cost: 250 },
-  { name: 'Long Bank', w: 7, h: 6, n: 9, cost: 600 },
-  { name: 'Copper Deep', w: 7, h: 7, n: 11, cost: 1200 },
-  { name: 'The Narrows', w: 8, h: 7, n: 13, cost: 2000 },
-  { name: 'Storm Shelf', w: 8, h: 8, n: 16, cost: 3000 },
-  { name: 'Far Light', w: 9, h: 9, n: 20, cost: 4200 },
+  { name: 'Anchor Shoal', n: 7, cost: 0 },
+  { name: 'Gannet Reach', n: 10, cost: 250 },
+  { name: 'Long Bank', n: 13, cost: 600 },
+  { name: 'Copper Deep', n: 16, cost: 1200 },
+  { name: 'The Narrows', n: 19, cost: 2000 },
+  { name: 'Storm Shelf', n: 23, cost: 3000 },
+  { name: 'Far Light', n: 28, cost: 4200 },
 ];
 
 export const STORY = [
@@ -43,7 +44,7 @@ export const STORY = [
 
 export const TECH = [
   { id: 'suits', name: 'Night suits', rp: 25, does: '+8 operation power' },
-  { id: 'sonar', name: 'Sonar survey', rp: 40, does: 'One more puzzle hint each day' },
+  { id: 'spotter', name: 'Spotter planes', rp: 40, does: 'One more side operation to choose from each day' },
   { id: 'bunks', name: 'Double bunks', rp: 60, does: 'Barracks hold 16 instead of 8' },
   { id: 'truss', name: 'Steel trusses', rp: 110, does: 'Each link between matching departments gives 25% instead of 15%' },
   { id: 'radio', name: 'Pirate radio', rp: 160, does: 'One more recruit from every success' },
@@ -72,12 +73,28 @@ export function recruit(S) {
 }
 
 export function newGame(seed = Math.floor(Math.random() * 1e9)) {
-  const S = { v: 1, seed, day: 1, funds: RULES.startFunds, rp: 0, hints: RULES.startHints, story: 0, won: false, sectors: [], crew: [], tech: [], ops: [], log: [], nextId: 1 };
+  const S = { v: 1, seed, day: 1, funds: RULES.startFunds, rp: 0, story: 0, won: false, sectors: [], crew: [], tech: [], ops: [], mission: null, log: [], nextId: 1 };
   for (let i = 0; i < RULES.startCrew; i++) S.crew.push(recruit(S));
   // Guarantee a playable opening: two people who can fight.
   S.crew[0].apt[0] = 4; S.crew[1].apt[0] = 3;
   openSector(S);
   rollOps(S);
+  return S;
+}
+
+// Grid shape for a puzzle with n platforms, never wider than a phone can show.
+export const gridFor = n => {
+  const w = Math.min(10, Math.ceil(Math.sqrt(n * 3.8) * 0.93));
+  return [w, Math.ceil(n * 3.8 / w)];
+};
+export const puzzleOf = (n, seed) => generate(...gridFor(n), n, seed, RULES.choices);
+
+// Bring a save from an older version up to date.
+export function migrate(S) {
+  delete S.hints;
+  S.tech = S.tech.map(t => t === 'sonar' ? 'spotter' : t);
+  S.mission ??= null;
+  for (const o of S.ops) o.n ??= sideSize(S.story, 0.7);
   return S;
 }
 
@@ -94,7 +111,7 @@ export function openSector(S) {
   if (!canOpen(S).ok) return false;
   const k = S.sectors.length, c = SECTORS[k];
   S.funds -= c.cost;
-  const p = generate(c.w, c.h, c.n, S.seed + k * 7919);
+  const p = puzzleOf(c.n, S.seed + k * 7919);
   S.sectors.push({ p, vals: p.edges.map(() => 0), solved: false, plats: p.isl.map(() => ({ dept: null, crew: [] })) });
   return true;
 }
@@ -140,7 +157,7 @@ export function totals(S) {
     out: t,
     power: t[0] + Math.round(t[1] / 2) + (has(S, 'suits') ? RULES.suits : 0) + (has(S, 'hover') ? RULES.hover : 0),
     income: RULES.baseFunds + t[3] * RULES.fundsPer,
-    hints: 1 + Math.floor(t[1] / RULES.hintPer) + (has(S, 'sonar') ? 1 : 0),
+    scouts: Math.min(RULES.maxScouts, Math.floor(t[1] / RULES.scoutPer)) + (has(S, 'spotter') ? 1 : 0),
     heal: clamp(RULES.healDays - Math.floor(t[4] / RULES.healPer) - (has(S, 'surgeon') ? 1 : 0), 1, RULES.healDays),
   };
 }
@@ -183,21 +200,32 @@ export function autoStaff(S) {
   for (const [, id, q] of pairs) if (!placed.has(id) && q.pl.crew.length < q.cap) { q.pl.crew.push(id); placed.add(id); }
 }
 
+// Puzzle sizes: bigger as the campaign goes on, and for harder operations.
+export const sideSize = (n, f) => Math.round(8 + n * 1.7 + f * 6);
+export const storySize = n => 14 + n * 2;
+
 export function rollOps(S) {
-  const base = STORY[Math.min(S.story, 6)].diff;
-  S.ops = Object.keys(SIDE).map(kind => {
-    const f = RULES.sideMin + Math.random() * (RULES.sideMax - RULES.sideMin), n = S.story;
+  const base = STORY[Math.min(S.story, 6)].diff, kinds = Object.keys(SIDE), n = S.story;
+  for (let k = totals(S).scouts; k > 0; k--) kinds.push(pick(['funds', 'crew', 'rp']));
+  const used = [];
+  S.ops = kinds.map(kind => {
+    const f = RULES.sideMin + Math.random() * (RULES.sideMax - RULES.sideMin);
     const reward = kind === 'funds' ? Math.round((110 + 95 * n) * (0.6 + f) / 10) * 10
       : kind === 'crew' ? 2 + n + (f > 0.7 ? 1 : 0)
       : Math.round((14 + 14 * n) * (0.6 + f));
-    return { kind, name: pick(SIDE[kind]), diff: Math.round(base * f), reward };
+    const name = pick(SIDE[kind].filter(q => !used.includes(q)));
+    used.push(name);
+    return { kind, name, diff: Math.round(base * f), reward, n: sideSize(n, f) };
   });
 }
 
 export const storyOp = S => S.story < STORY.length && S.sectors[S.story]?.solved
-  ? { kind: 'story', ...STORY[S.story], ...storyReward(S.story) } : null;
+  ? { kind: 'story', ...STORY[S.story], ...storyReward(S.story), n: storySize(S.story) } : null;
 
 export const chance = (S, op) => oddsFor(totals(S).power, op.diff);
+export const canLaunch = (S, op) => totals(S).power >= op.diff * RULES.minPower;
+// How many wrong bridges the squad can survive.
+export const spare = (S, op) => RULES.spareAt.filter(r => totals(S).power >= op.diff * r).length;
 
 function note(S, text, good) { S.log.unshift({ day: S.day, text, good }); S.log.length = Math.min(S.log.length, 30); }
 
@@ -220,22 +248,23 @@ function wound(S, n) {
   return names;
 }
 
-export function runOp(S, op) {
-  const won = Math.random() < chance(S, op);
+// Settle an operation. share is the part of the reward paid; hurt is how many people a success wounded.
+export function finishOp(S, op, won, share = 1, hurtCount = 0) {
   let text;
+  const part = v => Math.ceil(v * share);
   if (won) {
     const extra = has(S, 'radio') ? 1 : 0, gains = [];
-    const cash = op.kind === 'funds' ? op.reward : op.cash || 0;
+    const cash = part(op.kind === 'funds' ? op.reward : op.cash || 0);
     if (cash) { S.funds += cash; gains.push(`${cash} funds`); }
-    if (op.kind === 'rp') { S.rp += op.reward; gains.push(`${op.reward} research`); }
-    const want = (op.kind === 'crew' || op.kind === 'story' ? op.reward : 0) + extra;
+    if (op.kind === 'rp') { S.rp += part(op.reward); gains.push(`${part(op.reward)} research`); }
+    const want = part(op.kind === 'crew' || op.kind === 'story' ? op.reward : 0) + extra;
     if (want) {
       const got = addCrew(S, want);
       gains.push(got ? `${got} recruit${got > 1 ? 's' : ''}` : 'recruits, but no bunk was free');
     }
+    const hurt = wound(S, hurtCount);
     if (op.kind === 'story') { S.story++; if (S.story === STORY.length) S.won = true; }
-    const hurt = Math.random() < RULES.hurtOnWin ? wound(S, 1) : [];
-    text = `${op.name}: success. You gained ${gains.join(' and ')}.${hurt.length ? ` ${hurt[0]} was wounded.` : ''}`;
+    text = `${op.name}: success. You gained ${gains.join(' and ')}.${hurt.length ? ` Wounded: ${hurt.join(', ')}.` : ''}`;
   } else {
     const hurt = wound(S, 1 + Math.min(2, Math.floor(S.story / 2)));
     text = `${op.name}: failed.${hurt.length ? ` Wounded: ${hurt.join(', ')}.` : ' Everyone got back unhurt.'}`;
@@ -245,12 +274,63 @@ export function runOp(S, op) {
   return { won, text };
 }
 
+// Leave a side operation to the dice, for part of the reward.
+export function simulate(S, op) {
+  if (op.kind === 'story' || S.mission) return null;
+  const won = Math.random() < chance(S, op);
+  return finishOp(S, op, won, RULES.simShare, won && Math.random() < RULES.hurtOnWin ? 1 : 0);
+}
+
+// Launch an operation as a puzzle. draft is the bridge being considered; no holds the player's own notes.
+export function startOp(S, op) {
+  if (S.mission || !canLaunch(S, op)) return false;
+  const p = puzzleOf(op.n, Math.floor(Math.random() * 1e9));
+  S.mission = { op, p, vals: p.edges.map(() => 0), no: [], draft: null, spare: spare(S, op), misses: 0, over: null };
+  return true;
+}
+
+const room = (m, e) => Math.min(2 - m.vals[e], ...m.p.edges[e].map(i => m.p.isl[i][2] - count(m.p, m.vals, i)));
+
+// Step a gap through: one more bridge, two more, "no bridge" note, nothing.
+export function plan(S, e) {
+  const m = S.mission;
+  if (!m || m.over || blocked(m.p, m.vals, e)) return false;
+  const now = m.draft?.e === e ? m.draft.add : 0, noted = m.no.includes(e);
+  m.no = m.no.filter(q => q !== e);
+  m.draft = null;
+  if (noted) return true;
+  if (now < room(m, e)) m.draft = { e, add: now + 1 };
+  else m.no.push(e);
+  return true;
+}
+
+// Build the planned bridge for real. A wrong one collapses and uses up a spare mistake, or fails the operation.
+export function build(S) {
+  const m = S.mission;
+  if (!m?.draft || m.over) return null;
+  const { e, add } = m.draft;
+  m.draft = null;
+  if (m.vals[e] + add > m.p.sol[e]) {
+    m.misses++;
+    if (m.misses > m.spare) { m.bad = e; return close(S, false); }
+    return { miss: true };
+  }
+  m.vals[e] += add;
+  return status(m.p, m.vals).solved ? close(S, true) : { ok: true };
+}
+export const abandon = S => S.mission && !S.mission.over ? close(S, false) : null;
+function close(S, won) {
+  const m = S.mission;
+  m.draft = null;
+  m.over = finishOp(S, m.op, won, 1, m.misses);
+  return m.over;
+}
+
 export function endDay(S) {
   const t = totals(S);
   S.day++;
   S.funds += t.income;
   S.rp += t.out[2];
-  S.hints = Math.min(RULES.maxHints, S.hints + t.hints);
   for (const c of S.crew) if (c.hurt) c.hurt--;
   rollOps(S);
 }

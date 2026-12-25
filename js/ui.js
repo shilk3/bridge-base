@@ -1,5 +1,5 @@
 // Draws the game and turns taps, drags and key presses into rule calls.
-import { count, blocked, hint, links } from './puzzle.js';
+import { count, blocked, links } from './puzzle.js';
 import * as G from './game.js';
 import { ART, icon, oct } from './art.js';
 
@@ -8,10 +8,12 @@ const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const KEY = 'bridge-base-1';
 const C = 100, mid = v => v * C + C / 2;
 
-let S, view = 0, tab = 'ops', sel = 0, msg = '', undo = [], marked = null, confirmNew = false;
+let S, view = 0, tab = 'ops', sel = 0, msg = '', undo = [], confirmNew = false, confirmQuit = false;
+
+const current = () => S.mission || S.sectors[view];
 
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* storage blocked: play on */ } };
-const load = () => { try { const s = JSON.parse(localStorage.getItem(KEY)); return s?.v === 1 ? s : null; } catch { return null; } };
+const load = () => { try { const s = JSON.parse(localStorage.getItem(KEY)); return s?.v === 1 ? G.migrate(s) : null; } catch { return null; } };
 
 function bridge(p, e, v, cls = '') {
   const [a, b] = p.edges[e].map(i => p.isl[i]), flat = a[1] === b[1];
@@ -42,12 +44,24 @@ function drawBoard(s, k) {
   let g = `<g aria-hidden="true">${waves(p.w, p.h, k)}</g>`;
   if (!solved) p.edges.forEach(([a, b], e) => {
     const A = p.isl[a], B = p.isl[b], q = `x1="${mid(A[0])}" y1="${mid(A[1])}" x2="${mid(B[0])}" y2="${mid(B[1])}"`;
-    const shut = blocked(p, vals, e);
-    const label = `${vals[e]} bridge${vals[e] === 1 ? '' : 's'} between the ${A[2]} at column ${A[0] + 1}, row ${A[1] + 1} and the ${B[2]} at column ${B[0] + 1}, row ${B[1] + 1}`;
+    const shut = s.over || blocked(p, vals, e);
+    const extra = s.draft?.e === e ? `, planning ${s.draft.add} more` : s.no?.includes(e) ? ', noted as no bridge' : '';
+    const label = `${vals[e]} bridge${vals[e] === 1 ? '' : 's'} between the ${A[2]} at column ${A[0] + 1}, row ${A[1] + 1} and the ${B[2]} at column ${B[0] + 1}, row ${B[1] + 1}${extra}`;
     g += `<g data-e="${e}" data-k="e${e}" ${shut ? '' : 'tabindex="0"'} role="button" aria-label="${label}">${shut ? '' : `<line class="lane" ${q}/>`}<line class="hit" ${q}/></g>`;
   });
   g += '<g pointer-events="none">';
-  p.edges.forEach((_, e) => { if (vals[e]) g += bridge(p, e, vals[e], marked?.e === e ? 'hinted' : ''); });
+  p.edges.forEach((_, e) => {
+    const plan = s.draft?.e === e ? s.draft.add : 0;
+    if (s.over && vals[e] < p.sol[e]) g += bridge(p, e, p.sol[e], 'missed');
+    else if (plan) g += bridge(p, e, vals[e] + plan, 'draft');
+    else if (vals[e]) g += bridge(p, e, vals[e]);
+    if (s.bad === e || s.no?.includes(e)) {
+      const [A, B] = p.edges[e].map(i => p.isl[i]), flat = A[1] === B[1];
+      // Sit a third of the way along, clear of the point where gaps usually cross.
+      const x = mid(A[0]) + (B[0] - A[0]) * C * (flat ? 0.38 : 0.5), y = mid(A[1]) + (B[1] - A[1]) * C * (flat ? 0.5 : 0.38);
+      g += `<path class="${s.bad === e ? 'wrong' : 'no'}" d="M${x - 13} ${y - 13}L${x + 13} ${y + 13}M${x - 13} ${y + 13}L${x + 13} ${y - 13}"/>`;
+    }
+  });
   if (solved) p.edges.forEach(([a, b], e) => {
     if (!vals[e] || !(s.plats[a].crew.length || s.plats[b].crew.length)) return;
     const A = p.isl[a], B = p.isl[b], x = mid(A[0]), y = mid(A[1]), X = mid(B[0]), Y = mid(B[1]), o = vals[e] === 2 ? 10 : 0, f = A[1] === B[1];
@@ -55,8 +69,8 @@ function drawBoard(s, k) {
   });
   g += '</g>';
   p.isl.forEach(([x, y, n], i) => {
-    const c = count(p, vals, i), pl = s.plats[i], cls = solved ? 'done' : c === n ? 'done' : c > n ? 'over' : '';
-    const d = pl.dept, on = solved ? sel === i : marked?.i === i;
+    const c = count(p, vals, i), pl = solved ? s.plats[i] : { dept: null, crew: [] }, cls = solved ? 'done' : c === n ? 'done' : c > n ? 'over' : '';
+    const d = pl.dept, on = solved && sel === i;
     const label = solved ? `${d === null ? 'Empty platform' : G.DEPTS[d].name}, ${pl.crew.length} of ${n} crew` : `Platform ${n}, ${c} built`;
     g += `<g data-i="${i}" ${solved ? `data-k="i${i}" tabindex="0" role="button"` : 'role="img"'} class="${cls}" aria-label="${label}" transform="translate(${mid(x)} ${mid(y)})">
       <path class="shadow" d="${oct(37)}" transform="translate(9 14)"/><path class="leg" d="${oct(37)}" transform="translate(0 7)"/>
@@ -76,13 +90,17 @@ function mini(s) {
   return `<svg viewBox="0 0 ${p.w * C} ${p.h * C}" aria-hidden="true">${lines}${p.isl.map((q, i) => `<circle cx="${mid(q[0])}" cy="${mid(q[1])}" r="38" fill="#f0602b" class="${s.plats[i].dept === null ? '' : 'd' + s.plats[i].dept}"/>`).join('')}</svg>`;
 }
 
+const left = m => { const n = m.spare - m.misses; return n ? `you can survive ${n} more wrong bridge${n > 1 ? 's' : ''}.` : 'one wrong bridge and it fails.'; };
+
 function goal() {
+  const m = S.mission;
+  if (m) return m.over ? `${m.op.name}: ${m.over.won ? 'success' : 'failed'}.` : `${m.op.name}: ${left(m)}`;
   const k = S.sectors.length - 1, s = S.sectors[k], name = G.SECTORS[k].name, op = G.storyOp(S);
   if (S.won) return 'The strait is open. You won the campaign, and your base is yours to keep running.';
   if (!s.solved) return `Build ${name}: give every platform as many bridges as its number, and join them all into one base.`;
   const plats = G.platforms(S);
   if (!plats.some(q => q.pl.dept === 0 && q.pl.crew.length)) return 'Your platforms are ready. Select one, make it Strike, and send crew there. Its number is how many it holds.';
-  if (op) return G.chance(S, op) >= 0.6 ? `You are ready for “${op.name}”. Launch it from Operations.` : `Next is “${op.name}”. Run smaller operations for recruits and raise your power towards ${op.diff}.`;
+  if (op) return G.canLaunch(S, op) ? `You are ready for “${op.name}”. Launch it from Operations.` : `Next is “${op.name}”. Run smaller operations for recruits and raise your power to at least ${Math.ceil(op.diff * G.RULES.minPower)}.`;
   const o = G.canOpen(S);
   return o.ok ? `You can afford ${G.SECTORS[k + 1].name}. Open it on the sea chart.` : `Next is ${G.SECTORS[k + 1].name}. ${o.why}`;
 }
@@ -99,12 +117,12 @@ const PANELS = {
     if (!ready) return '<h2>Operations</h2><p>Finish your first sector to give the crew somewhere to launch from.</p>';
     const reward = o => o.kind === 'funds' ? `${o.reward} funds` : o.kind === 'rp' ? `${o.reward} research` : o.kind === 'crew' ? `${o.reward} recruits` : `${o.reward} recruits and ${o.cash} funds`;
     const row = (o, id) => {
-      const c = G.chance(S, o);
-      return `<li class="row"><div><h3>${o.name}</h3>${o.text ? `<p>${o.text}</p>` : ''}<p class="muted">Needs about ${o.diff} power. Earns ${reward(o)}.</p></div>
-        <div><button class="${id === 'story' ? 'go' : ''}" data-k="op${id}" data-do="op" data-v="${id}">Launch <span class="odds" ${id === 'story' ? 'style="color:inherit"' : ''}>${Math.round(c * 100)}%</span></button></div></li>`;
+      const ok = G.canLaunch(S, o), n = G.spare(S, o);
+      return `<li class="row"><div><h3>${o.name}</h3>${o.text ? `<p>${o.text}</p>` : ''}<p class="muted">${o.n} platforms. ${ok ? n ? `Survives ${n} mistake${n > 1 ? 's' : ''}` : 'No mistakes allowed' : `Needs ${Math.ceil(o.diff * G.RULES.minPower)} power to launch`}${n < 2 ? `, ${n ? 'two' : 'one'} at ${Math.ceil(o.diff * G.RULES.spareAt[n])} power` : ''}. Earns ${reward(o)}.</p></div>
+        <div class="launch"><button class="${id === 'story' ? 'go' : ''}" data-k="op${id}" data-do="op" data-v="${id}" ${ok ? '' : 'disabled'}>Launch</button>${id === 'story' ? '' : `<button data-k="sim${id}" data-do="sim" data-v="${id}">Simulate ${Math.round(G.chance(S, o) * 100)}%</button>`}</div></li>`;
     };
     const full = G.beds(S) + G.barracks(S) - S.crew.length;
-    return `<h2>Operations</h2><p class="muted">Each operation takes a day. Your power is ${G.totals(S).power}. ${full > 0 ? `You have room for ${full} more crew.` : 'You have no room for recruits.'}</p>
+    return `<h2>Operations</h2><p class="muted">Launch to solve the operation yourself. Simulate leaves it to the odds for half the reward. Either takes a day. Your power is ${G.totals(S).power}. ${full > 0 ? `You have room for ${full} more crew.` : 'You have no room for recruits.'}</p>
       <ul class="list">${st ? row(st, 'story') : ''}${S.ops.map((o, i) => row(o, i)).join('')}</ul>
       <div class="acts"><button data-k="rest" data-do="rest">Rest for a day</button></div>
       ${S.log.length ? `<h3>Reports</h3><ul class="log">${S.log.slice(0, 6).map(l => `<li><span class="odds ${l.good ? '' : 'low'}">Day ${l.day}</span> ${esc(l.text)}</li>`).join('')}</ul>` : ''}`;
@@ -126,7 +144,7 @@ const PANELS = {
     const t = G.totals(S), max = Math.max(10, ...t.out), posts = {};
     G.platforms(S).forEach(q => q.pl.crew.forEach(id => { posts[id] = q.pl.dept; }));
     return `<h2>Crew</h2><div class="bars">${G.DEPTS.map((d, i) => `<div><span>${d.name}</span><i class="bd${i}" style="width:${Math.max(1, t.out[i] / max * 100)}%"></i><span>${t.out[i]}</span></div>`).join('')}</div>
-      <p class="muted">Each day: ${t.income} funds, ${t.out[2]} research and ${t.hints} puzzle hint${t.hints > 1 ? 's' : ''}. Wounds take ${t.heal} day${t.heal > 1 ? 's' : ''} to heal.</p>
+      <p class="muted">Each day: ${t.income} funds, ${t.out[2]} research and ${3 + t.scouts} side operations to choose from. Wounds take ${t.heal} day${t.heal > 1 ? 's' : ''} to heal.</p>
       <div class="acts"><button class="go" data-k="auto" data-do="auto" ${G.platforms(S).some(q => q.pl.dept !== null) ? '' : 'disabled'}>Reassign everyone for best fit</button></div>
       <ul class="crew scrolls">${crewHead}${S.crew.map(c => crewRow(c, `<span class="muted">${posts[c.id] === undefined ? 'Idle' : G.DEPTS[posts[c.id]].name}</span>`)).join('')}</ul>
       <div class="acts">${confirmNew ? '<button class="go" data-k="new2" data-do="new2">Erase this base</button><button data-k="keep" data-do="keep">Keep playing</button>' : '<button data-k="new" data-do="new">Start a new campaign</button>'}</div>
@@ -138,24 +156,34 @@ const PANELS = {
   },
 };
 
+const briefing = m => `<h2>${m.op.name}</h2>${m.op.text ? `<p>${m.op.text}</p>` : ''}
+  ${m.over ? '' : `<p><b>${left(m)[0].toUpperCase() + left(m).slice(1)}</b> Built bridges are final.</p>
+  <ul><li>Tap a gap, or drag between platforms, to plan a bridge. Planning is safe.</li><li>Go again for two bridges, then for a cross that notes “no bridge here”, then to clear it.</li><li>Press Build to commit. A bridge that is not part of the solution counts as a mistake.</li></ul>
+  <p class="muted">Each mistake in a successful operation wounds one of the Strike crew. You can close the game and come back to this.</p>`}`;
+
 function render() {
   const key = document.activeElement?.dataset?.k, list = document.querySelector('.scrolls'), top = list?.scrollTop, was = $('panel').dataset.tab;
   const t = G.totals(S), s = S.sectors[view];
-  $('stats').innerHTML = [['Day', S.day], ['Funds', S.funds], ['Power', t.power], ['Crew', `${S.crew.length}/${G.beds(S) + G.barracks(S)}`], ['Hints', S.hints]].map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
+  $('stats').innerHTML = [['Day', S.day], ['Funds', S.funds], ['Power', t.power], ['Crew', `${S.crew.length}/${G.beds(S) + G.barracks(S)}`]].map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
   const g = goal();
   if ($('goal').textContent !== g) $('goal').textContent = g;
   $('sectors').innerHTML = G.SECTORS.map((c, i) => `<button data-k="s${i}" data-do="sector" data-v="${i}" aria-label="${c.name}" title="${c.name}" aria-pressed="${view === i}" ${i > S.sectors.length ? 'disabled' : ''}>${S.sectors[i] ? mini(S.sectors[i]) : `<span class="shut">${i + 1}</span>`}</button>`).join('');
-  if (s) $('board').innerHTML = drawBoard(s, view);
+  const m = S.mission;
+  document.body.classList.toggle('away', !!m);
+  if (m) $('board').innerHTML = drawBoard(m, m.op.n);
+  else if (s) $('board').innerHTML = drawBoard(s, view);
   else {
     const c = G.SECTORS[view], o = G.canOpen(S);
     $('board').innerHTML = `<div class="contract"><h2>${c.name}</h2><p>${c.n} platforms on open water. Building rights cost ${c.cost} funds.</p>${o.ok ? '' : `<p>${o.why}</p>`}<button class="go" data-k="open" data-do="open" ${o.ok ? '' : 'disabled'}>Open sector</button></div>`;
   }
   const say = msg ? `<p role="status">${esc(msg)}</p>` : '';
-  $('tools').innerHTML = !s ? say : s.solved ? `${say}<h2>${G.SECTORS[view].name}</h2>`
-    : `${say}<button data-k="hint" data-do="hint" ${S.hints ? '' : 'disabled'}>Hint (${S.hints})</button><button data-k="undo" data-do="undo" ${undo.length ? '' : 'disabled'}>Undo</button><button data-k="clear" data-do="clear" ${s.vals.some(v => v) ? '' : 'disabled'}>Clear</button>`;
-  $('tabs').innerHTML = [['ops', 'Operations'], ['plat', 'Platform'], ['crew', 'Crew'], ['lab', 'Lab']].map(([id, n]) => `<button data-k="tab${id}" data-do="tab" data-v="${id}" aria-pressed="${tab === id}">${n}</button>`).join('');
-  $('panel').innerHTML = PANELS[tab]();
-  $('panel').dataset.tab = tab;
+  $('tools').innerHTML = m ? m.over ? `<p role="status">${esc(m.over.text)}${m.over.won ? '' : ' The yellow bridges are the ones you had left.'}</p><button class="go" data-k="home" data-do="home">Return to base</button>`
+    : `${say}<button class="go" data-k="build" data-do="build" ${m.draft ? '' : 'disabled'}>${m.draft ? `Build ${m.draft.add === 2 ? '2 bridges' : 'bridge'}` : 'Plan a bridge first'}</button>${confirmQuit ? '<button data-k="quit2" data-do="quit2">Yes, fail it</button><button data-k="stay" data-do="stay">Keep going</button>' : '<button data-k="quit" data-do="quit">Abandon</button>'}`
+    : !s ? say : s.solved ? `${say}<h2>${G.SECTORS[view].name}</h2>`
+    : `${say}<button data-k="undo" data-do="undo" ${undo.length ? '' : 'disabled'}>Undo</button><button data-k="clear" data-do="clear" ${s.vals.some(v => v) ? '' : 'disabled'}>Clear</button>`;
+  $('tabs').innerHTML = m ? '' : [['ops', 'Operations'], ['plat', 'Platform'], ['crew', 'Crew'], ['lab', 'Lab']].map(([id, n]) => `<button data-k="tab${id}" data-do="tab" data-v="${id}" aria-pressed="${tab === id}">${n}</button>`).join('');
+  $('panel').innerHTML = m ? briefing(m) : PANELS[tab]();
+  $('panel').dataset.tab = m ? 'mission' : tab;
   if (top && was === tab) { const l = document.querySelector('.scrolls'); if (l) l.scrollTop = top; }
   if (key) document.querySelector(`[data-k="${key}"]`)?.focus({ preventScroll: true });
 }
@@ -164,7 +192,7 @@ const update = () => { save(); render(); };
 function setBridge(e, v) {
   const s = S.sectors[view];
   if (!s || s.solved) return;
-  marked = null; msg = '';
+  msg = '';
   if (v > 0 && blocked(s.p, s.vals, e)) { msg = 'Another bridge is in the way.'; return render(); }
   undo.push([...s.vals]);
   s.vals[e] = v;
@@ -173,28 +201,30 @@ function setBridge(e, v) {
 function settle() {
   const s = S.sectors[view], st = G.checkSector(S, view);
   if (st.solved) {
-    undo = []; marked = null; sel = s.p.isl.reduce((b, q, i, a) => q[2] > a[b][2] ? i : b, 0); tab = 'plat';
+    undo = []; sel = s.p.isl.reduce((b, q, i, a) => q[2] > a[b][2] ? i : b, 0); tab = 'plat';
     msg = `${G.SECTORS[view].name} is built, with room for ${s.p.isl.reduce((n, q) => n + q[2], 0)} crew.`;
   } else if (st.counts) msg = 'Every number is met, but the base is in separate pieces. All platforms must connect.';
   update();
 }
-const cycle = e => setBridge(e, (S.sectors[view].vals[e] + 1) % 3);
+function cycle(e) {
+  if (!S.mission) return setBridge(e, (S.sectors[view].vals[e] + 1) % 3);
+  msg = G.plan(S, e) ? '' : 'Another bridge is in the way.';
+  update();
+}
 
 const ACT = {
-  sector: v => { view = +v; sel = 0; undo = []; marked = null; msg = ''; },
+  sector: v => { view = +v; sel = 0; undo = []; msg = ''; },
   tab: v => { tab = v; confirmNew = false; },
   open: () => { if (G.openSector(S)) { undo = []; msg = ''; } },
-  hint: () => {
-    const s = S.sectors[view], h = hint(s.p, s.vals);
-    if (!h || !S.hints) return;
-    S.hints--;
-    // A correct bridge can be blocked by a wrong one; hint() reports wrong ones first, so this is always legal.
-    undo.push([...s.vals]); s.vals[h.e] = h.to; marked = h; msg = h.why;
-    settle();
-  },
-  undo: () => { if (undo.length) { S.sectors[view].vals = undo.pop(); marked = null; msg = ''; } },
-  clear: () => { const s = S.sectors[view]; undo.push([...s.vals]); s.vals = s.vals.map(() => 0); marked = null; msg = ''; },
-  op: v => { const op = v === 'story' ? G.storyOp(S) : S.ops[+v]; if (op) msg = G.runOp(S, op).text; },
+  undo: () => { if (undo.length) { S.sectors[view].vals = undo.pop(); msg = ''; } },
+  clear: () => { const s = S.sectors[view]; undo.push([...s.vals]); s.vals = s.vals.map(() => 0); msg = ''; },
+  op: v => { const op = v === 'story' ? G.storyOp(S) : S.ops[+v]; if (op && G.startOp(S, op)) { msg = ''; confirmQuit = false; scrollTo(0, 0); } },
+  sim: v => { const r = G.simulate(S, S.ops[+v]); if (r) msg = r.text; },
+  build: () => { msg = G.build(S)?.miss ? `That bridge was wrong and fell into the sea. Now ${left(S.mission)}` : ''; },
+  quit: () => { confirmQuit = true; },
+  stay: () => { confirmQuit = false; },
+  quit2: () => { G.abandon(S); confirmQuit = false; },
+  home: () => { S.mission = null; msg = ''; tab = 'ops'; view = Math.min(S.sectors.length - 1, view); },
   rest: () => { G.endDay(S); msg = 'A quiet day. The crew rested and the stores filled up.'; },
   dept: v => { G.setDept(S, view, sel, v === '' ? null : +v); msg = ''; },
   fill: () => G.fill(S, view, sel),
@@ -204,7 +234,7 @@ const ACT = {
   tech: v => G.research(S, v),
   new: () => { confirmNew = true; },
   keep: () => { confirmNew = false; },
-  new2: () => { S = G.newGame(); view = sel = 0; tab = 'ops'; undo = []; marked = null; msg = ''; confirmNew = false; },
+  new2: () => { S = G.newGame(); view = sel = 0; tab = 'ops'; undo = []; msg = ''; confirmNew = false; },
 };
 
 document.addEventListener('click', ev => {
@@ -215,7 +245,7 @@ document.addEventListener('click', ev => {
 function activate(t) {
   const e = t.closest?.('[data-e]'), i = t.closest?.('[data-i]');
   if (e) cycle(+e.dataset.e);
-  else if (i && S.sectors[view]?.solved) { sel = +i.dataset.i; tab = 'plat'; render(); }
+  else if (i && current()?.solved) { sel = +i.dataset.i; tab = 'plat'; render(); }
 }
 document.addEventListener('keydown', ev => {
   if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.closest?.('#board svg')) { ev.preventDefault(); activate(ev.target); }
@@ -227,14 +257,14 @@ $('board').addEventListener('pointerdown', ev => { from = ev.button ? null : { t
 addEventListener('pointercancel', () => { from = null; });
 addEventListener('pointerup', ev => {
   if (!from) return;
-  const { t, x, y } = from, s = S.sectors[view], dx = ev.clientX - x, dy = ev.clientY - y, far = Math.hypot(dx, dy) > 14;
+  const { t, x, y } = from, s = current(), dx = ev.clientX - x, dy = ev.clientY - y, far = Math.hypot(dx, dy) > 14;
   from = null;
   const isl = t.closest('[data-i]');
   if (!far) {
     if (isl && s && !s.solved) { msg = 'Drag from a platform towards the next one, or tap the gap between them.'; render(); } else activate(t);
     return;
   }
-  if (!isl || !s || s.solved) return;
+  if (!isl || !s || s.solved || s.over) return;
   const i = +isl.dataset.i, flat = Math.abs(dx) > Math.abs(dy), dir = Math.sign(flat ? dx : dy), [ax, ay] = s.p.isl[i];
   const e = links(s.p).at[i].find(k => {
     const [u, v] = s.p.isl[s.p.edges[k][0] === i ? s.p.edges[k][1] : s.p.edges[k][0]];
@@ -244,7 +274,7 @@ addEventListener('pointerup', ev => {
 });
 
 function start(kept) {
-  S = kept?.S?.v === 1 ? kept.S : load() || G.newGame();
+  S = kept?.S?.v === 1 ? G.migrate(kept.S) : load() || G.newGame();
   view = Math.min(kept?.view ?? S.sectors.length - 1, S.sectors.length);
   tab = PANELS[kept?.tab] ? kept.tab : 'ops';
   render();

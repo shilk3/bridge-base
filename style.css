@@ -42,7 +42,12 @@ g[data-e]:hover .lane,g[data-e]:focus .lane{stroke:#fff;stroke-width:7;opacity:1
 g[data-i]{cursor:pointer}
 .shadow{fill:var(--deep)}
 .span{stroke:#eaf3ef;stroke-width:11}.under{stroke:var(--deep);stroke-width:13}.rungs{stroke:#6d8f92;stroke-width:9;stroke-dasharray:3 9}
-.hinted .span{stroke:#ffd84a}
+.draft .span{stroke:#ffd84a}.draft .rungs{stroke:#a3720b}.draft{opacity:.85}
+.missed .span{stroke:#ffd84a}
+.no,.wrong{fill:none;stroke:#fff;stroke-width:6;stroke-linecap:round}.wrong{stroke:#c2183f;stroke-width:12}
+.away #sectors{display:none}.away #tools{position:sticky;bottom:0;background:var(--sea);padding:8px 0}
+.launch{display:grid;gap:6px}
+#panel ul:not([class]){padding-left:20px}
 .leg{fill:#8d2f0d}.deck{fill:var(--accent)}.rim{fill:none;stroke:#ffb08d;stroke-width:3}
 .done .deck{fill:var(--deck)}.done .leg{fill:#7d9a9b}.done .rim{stroke:#c3d8d5}
 .over .deck{fill:#8f1030}.over .leg{fill:#4c0519}.over .rim{stroke:#e56a86}.over text{fill:#fff}
@@ -86,3 +91,5 @@ g[data-i]{cursor:pointer}
 .bars span:last-child{text-align:right;font-weight:700}
 .log{display:grid;gap:8px;list-style:none;font-size:15px}
 @media(prefers-reduced-motion:reduce){.walker{display:none}}
+#board{-webkit-tap-highlight-color:transparent}
+@media(max-width:600px){header a{order:1}#stats{order:2;flex-basis:100%}}

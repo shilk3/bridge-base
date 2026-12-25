@@ -54,9 +54,8 @@ input{width:100%;height:44px;accent-color:#f0602b}:focus-visible{outline:3px sol
 </section>
 <section>
   <h3>Building bridges</h3>
-  <p>Drag from a platform towards the next one, or tap the gap between them. Each go adds a bridge: none, one, two, then back to none. Undo and Clear are free.</p>
-  <h3>Hints</h3>
-  <p id="hints"></p>
+  <p>Drag from a platform towards the next one, or tap the gap between them. Each go adds a bridge: none, one, two, then back to none. In a sector you can undo or clear as often as you like.</p>
+  <p>Sector puzzles are free to experiment with. Operation puzzles are not: see <a href="#operations">Operations</a>. There are no hints anywhere.</p>
 </section>
 
 <section class="tint" id="base">
@@ -81,12 +80,24 @@ input{width:100%;height:44px;accent-color:#f0602b}:focus-visible{outline:3px sol
 
 <section class="tint" id="operations">
   <h2>One operation a day</h2>
-  <p>Each day offers three new side operations: one for funds, one for recruits and one for research. A story operation joins them once your newest sector is built. Launching any of them, or resting, ends the day and collects your base’s income.</p>
-  <h3>Power and odds</h3>
+  <p>Each day offers at least three new side operations: one for funds, one for recruits and one for research. Intel and Spotter planes add more. A story operation joins them once your newest sector is built. Launching any of them, or resting, ends the day and collects your base’s income.</p>
+  <h3>Every launch is a puzzle</h3>
+  <p>Launching gives you a new Bridges puzzle to solve. Bridges you build here are final, and a wrong one is a mistake.</p>
+  <ul>
+    <li><b>Plan.</b> Tap a gap, or drag, to plan one bridge, then two, then a cross that notes “no bridge here”. Planning never counts against you.</li>
+    <li><b>Build.</b> Press Build to commit the plan. If the solution has fewer bridges there, it is a mistake.</li>
+    <li><b>Take your time.</b> There is no time limit, and you can close the game and come back. Abandoning counts as a failure.</li>
+  </ul>
+  <h3>Power decides how many mistakes you survive</h3>
   <p id="power"></p>
-  <div class="odds"><label for="ratio">Your power compared with what the operation needs: <b id="pct"></b></label><input id="ratio" type="range" min="10" max="150" value="100"><div><output id="odds" for="ratio"></output> chance of success</div></div>
+  <table><thead><tr><th>Your power, compared with the operation</th><th>What happens</th></tr></thead><tbody id="spare"></tbody></table>
+  <h3>Puzzle sizes</h3>
+  <p id="sizes"></p>
+  <h3>Simulating instead</h3>
+  <p id="sim"></p>
+  <div class="odds"><label for="ratio">Your power compared with the operation’s difficulty: <b id="pct"></b></label><input id="ratio" type="range" min="10" max="150" value="100"><div><output id="odds" for="ratio"></output> chance if simulated</div></div>
   <h3>Side operation rewards</h3>
-  <p>They need less power than the current story operation, and harder ones pay more funds or research. All rewards grow with every story operation you win.</p>
+  <p>These are the full rewards for solving the puzzle. Side operations need less power than the current story operation, and harder ones pay more funds or research. All rewards grow with every story operation you win.</p>
   <table><thead><tr><th>Story wins</th><th class="n">Funds</th><th class="n">Recruits</th><th class="n">Research</th></tr></thead><tbody id="side"></tbody></table>
 </section>
 
@@ -101,21 +112,20 @@ input{width:100%;height:44px;accent-color:#f0602b}:focus-visible{outline:3px sol
   <p id="begin"></p>
   <p>To open the next sector, finish the current puzzle, win its story operation and pay for the building rights. Win the seventh story operation to win the campaign. You can keep running the base afterwards.</p>
   <table><thead><tr><th>Sector</th><th class="n">Platforms</th><th class="n">Cost in funds</th></tr></thead><tbody id="sectors"></tbody></table>
-  <table><thead><tr><th>Story operation</th><th class="n">Power needed</th><th>Reward</th></tr></thead><tbody id="story"></tbody></table>
+  <table><thead><tr><th>Story operation</th><th class="n">Difficulty</th><th>Reward</th></tr></thead><tbody id="story"></tbody></table>
   <h3>Saving</h3>
   <p>The game saves after every move, in the browser you play in. A Home Screen version on iPhone keeps a separate save from Safari. Starting a new campaign creates new puzzles and erases the old base.</p>
 </section>
 
 <script type="module">
-import { RULES as R, DEPTS, SECTORS, STORY, TECH, oddsFor, storyReward } from './js/game.js';
+import { RULES as R, DEPTS, SECTORS, STORY, TECH, oddsFor, storyReward, sideSize, storySize } from './js/game.js';
 import { icon, oct } from './js/art.js';
 const $ = id => document.getElementById(id), pc = v => Math.round(v * 100) + '%';
 const rows = (id, list) => { $(id).innerHTML = list.map(r => `<tr>${r.map(c => `<td${typeof c === 'number' || /^\d+ to \d+$/.test(c) ? ' class="n"' : ''}>${c}</td>`).join('')}</tr>`).join(''); };
 
-$('hints').textContent = `A hint builds one bridge you can be sure of and explains why, or takes down a wrong one. You start with ${R.startHints} and earn at least 1 a day, plus 1 for every ${R.hintPer} points of Intel output. You can hold ${R.maxHints}.`;
 const more = [
   'Its full output counts towards operation power. Strike crew are the ones who can be wounded.',
-  `Half its output counts towards operation power. Every ${R.hintPer} points also earns an extra puzzle hint each day.`,
+  `Half its output counts towards operation power. Every ${R.scoutPer} points also finds one more side operation each day, up to ${R.maxScouts}.`,
   'Its output becomes research every day.',
   `Each point of output earns ${R.fundsPer} funds a day, on top of a basic ${R.baseFunds}.`,
   `Every ${R.healPer} points of output takes a day off healing time.`,
@@ -123,8 +133,11 @@ const more = [
 $('depts').innerHTML = DEPTS.map((d, i) => `<div>${icon(i)}<p><b>${d.name}.</b> ${more[i]}</p></div>`).join('');
 $('links').textContent = `When a bridge joins two platforms of the same department, both gain ${pc(R.link)} output. A double bridge counts twice, so a pair joined by one gains ${pc(R.link * 2)} each. Bonuses add up across all of a platform’s bridges, and Steel trusses raise each one to ${pc(R.trussLink)}.`;
 $('room').textContent = `Your crew limit is every bed on your finished platforms plus ${R.barracks} in the barracks. Recruits you have no room for are lost, so build new sectors before you fill up.`;
-$('wounds').textContent = `A failed operation wounds one to three Strike crew, more later in the campaign. A success still has a ${pc(R.hurtOnWin)} chance of wounding one. Wounded crew keep their bed but produce nothing for up to ${R.healDays} days. Medical shortens that, to 1 day at best. Nobody dies.`;
-$('power').textContent = `Power is all your Strike output, half your Intel output, and any upgrades. Matching the power an operation needs gives you a ${pc(R.evenOdds)} chance. The odds never go below ${pc(R.minOdds)} or above ${pc(R.maxOdds)}.`;
+$('wounds').textContent = `A failed operation wounds one to three Strike crew, more later in the campaign. If you succeed after making mistakes, each mistake wounds one. A simulated success has a ${pc(R.hurtOnWin)} chance of wounding one. Wounded crew keep their bed but produce nothing for up to ${R.healDays} days. Medical shortens that, to 1 day at best. Nobody dies.`;
+$('power').textContent = `Power is all your Strike output, half your Intel output, and any upgrades. Each operation has a difficulty to compare it with.`;
+rows('spare', [[`Under ${pc(R.minPower)}`, 'You cannot launch it'], [`${pc(R.minPower)} or more`, 'The first mistake fails it'], ...R.spareAt.map((v, i) => [`${pc(v)} or more`, `You survive ${i + 1} mistake${i ? 's' : ''}`])]);
+$('sizes').textContent = `Side operations have ${sideSize(0, R.sideMin)} to ${sideSize(0, R.sideMax)} platforms at the start and ${sideSize(6, R.sideMin)} to ${sideSize(6, R.sideMax)} by the last sector. Story operations grow from ${storySize(0)} to ${storySize(6)}. The game makes ${R.choices} puzzles each time and gives you the hardest.`;
+$('sim').textContent = `You can leave any side operation to the dice for ${pc(R.simShare)} of its reward. Matching its difficulty gives a ${pc(R.evenOdds)} chance, and the odds stay between ${pc(R.minOdds)} and ${pc(R.maxOdds)}. Story operations have to be solved.`;
 $('begin').textContent = `You begin with ${R.startCrew} crew, ${R.startFunds} funds and the first sector already paid for.`;
 const lo = 0.6 + R.sideMin, hi = 0.6 + R.sideMax;
 rows('side', STORY.map((_, n) => [n, `${Math.round((110 + 95 * n) * lo / 10) * 10} to ${Math.round((110 + 95 * n) * hi / 10) * 10}`, `${2 + n} to ${3 + n}`, `${Math.round((14 + 14 * n) * lo)} to ${Math.round((14 + 14 * n) * hi)}`]));

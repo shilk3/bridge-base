@@ -117,6 +117,8 @@ export function deduce(p) {
 
 function attempt(w, h, n, rand) {
   const pick = k => Math.floor(rand() * k);
+  // Doubles are easy to spot, so harder puzzles keep them rare.
+  const strength = () => rand() < 0.2 ? 2 : 1;
   const cell = Array.from({ length: h }, () => Array(w).fill(0)); // 0 sea, 1 platform, 2 bridge
   const isl = [[pick(w), pick(h), 0]];
   cell[isl[0][1]][isl[0][0]] = 1;
@@ -139,44 +141,27 @@ function attempt(w, h, n, rand) {
   const order = isl.map((_, i) => i).sort((a, b) => isl[a][1] - isl[b][1] || isl[a][0] - isl[b][0]);
   const p = { w, h, isl: order.map(i => [isl[i][0], isl[i][1], 0]), edges: [], sol: [] };
   p.edges = findEdges(p.isl);
-  p.sol = p.edges.map(([a, b]) => tree.has(order[a] + '-' + order[b]) ? 1 + pick(2) : 0);
+  p.sol = p.edges.map(([a, b]) => tree.has(order[a] + '-' + order[b]) ? strength() : 0);
   // Close a few loops so the base is a web, not a tree.
-  p.edges.forEach((_, e) => { if (!p.sol[e] && !blocked(p, p.sol, e) && rand() < 0.45) p.sol[e] = 1 + pick(2); });
+  p.edges.forEach((_, e) => { if (!p.sol[e] && !blocked(p, p.sol, e) && rand() < 0.4) p.sol[e] = strength(); });
   p.isl.forEach((q, i) => { q[2] = count(p, p.sol, i); });
   return p;
 }
 
-export function generate(w, h, n, seed) {
+// Makes several valid puzzles and keeps the one that takes the most what-if reasoning.
+export function generate(w, h, n, seed, choices = 1) {
   const rand = rng(seed);
-  for (let t = 0; t < 20000; t++) {
+  let best = null, most = -1;
+  for (let t = 0; t < 20000 && choices; t++) {
     const p = attempt(w, h, n, rand);
     if (!p) continue;
     const xs = p.isl.map(q => q[0]), ys = p.isl.map(q => q[1]);
     if (Math.max(...xs) - Math.min(...xs) < w - 1 || Math.max(...ys) - Math.min(...ys) < h - 1) continue;
-    if (deduce(p)) return p;
+    const d = deduce(p);
+    if (!d) continue;
+    choices--;
+    if (d.tests > most) { best = p; most = d.tests; }
   }
-  throw new Error('No puzzle found');
-}
-
-// The next useful step for a player: a wrong bridge to remove, or one that must be built.
-export function hint(p, vals) {
-  const bad = vals.findIndex((v, e) => v > p.sol[e]);
-  if (bad >= 0) return { e: bad, to: p.sol[bad], why: 'This crossing has more bridges than the plan allows, so the extra one came down.' };
-  const { at } = links(p);
-  const room = i => p.isl[i][2] - count(p, vals, i);
-  for (let i = 0; i < p.isl.length; i++) {
-    if (!room(i)) continue;
-    const can = at[i].map(e => {
-      const j = p.edges[e][0] === i ? p.edges[e][1] : p.edges[e][0];
-      return blocked(p, vals, e) ? 0 : Math.min(2 - vals[e], room(j));
-    });
-    const total = can.reduce((a, b) => a + b, 0);
-    for (let k = 0; k < can.length; k++) {
-      const must = room(i) - (total - can[k]);
-      if (must > 0) return { e: at[i][k], to: vals[at[i][k]] + must, i,
-        why: `The marked ${p.isl[i][2]} still needs ${room(i)}, and its other sides can take only ${total - can[k]}. So it has to build here.` };
-    }
-  }
-  const e = vals.findIndex((v, k) => v < p.sol[k]);
-  return e < 0 ? null : { e, to: vals[e] + 1, why: 'Without this bridge, part of the base ends up cut off or short of its number.' };
+  if (!best) throw new Error('No puzzle found');
+  return best;
 }

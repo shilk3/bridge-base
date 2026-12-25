@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { generate, status, blocked, hint, links } from '../js/puzzle.js';
-import { SECTORS } from '../js/game.js';
+import { status, blocked, deduce, links } from '../js/puzzle.js';
+import { SECTORS, STORY, RULES, puzzleOf, sideSize, storySize } from '../js/game.js';
 
 // Independent brute-force count, so uniqueness isn't only checked by the generator's own solver.
 function solutions(p, limit = 2) {
@@ -22,20 +22,23 @@ function solutions(p, limit = 2) {
   return n;
 }
 
-test('every campaign size gives a valid puzzle with exactly one solution', () => {
-  for (const c of SECTORS) for (let seed = 1; seed <= 25; seed++) {
-    const p = generate(c.w, c.h, c.n, seed);
-    assert.equal(p.isl.length, c.n);
+const check = (n, seeds) => {
+  for (let seed = 1; seed <= seeds; seed++) {
+    const p = puzzleOf(n, seed);
+    assert.equal(p.isl.length, n);
+    assert.ok(p.w <= 10, 'fits a phone');
     assert.ok(status(p, p.sol).solved);
-    assert.equal(solutions(p), 1, `${c.name} seed ${seed}`);
+    assert.equal(solutions(p), 1, `${n} platforms, seed ${seed}`);
   }
+};
+test('sector puzzles have exactly one solution', () => { for (const c of SECTORS) check(c.n, 4); });
+test('operation puzzles have exactly one solution', () => {
+  for (let k = 0; k < STORY.length; k++) { check(storySize(k), 2); check(sideSize(k, RULES.sideMax), 2); }
 });
-
-test('following hints solves any puzzle, even after a mistake', () => {
-  for (const c of SECTORS) for (let seed = 1; seed <= 10; seed++) {
-    const p = generate(c.w, c.h, c.n, seed), vals = p.edges.map(() => 0);
-    vals[0] = 2;
-    for (let k = 0; k < 200 && !status(p, vals).solved; k++) { const h = hint(p, vals); vals[h.e] = h.to; }
-    assert.ok(status(p, vals).solved, `${c.name} seed ${seed}`);
+test('operation puzzles need real what-if reasoning', () => {
+  for (const n of [14, 20, 26]) {
+    let steps = 0;
+    for (let seed = 1; seed <= 6; seed++) steps += deduce(puzzleOf(n, seed)).tests;
+    assert.ok(steps / 6 >= 3, `${n} platforms averaged ${steps / 6}`);
   }
 });

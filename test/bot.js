@@ -13,20 +13,25 @@ function plan(S) {
   }
 }
 
-export function play(maxDays = 400) {
+// skill is the chance of solving an operation puzzle without failing it.
+export function play(skill = 0.8, maxDays = 400) {
   const S = G.newGame(), marks = [];
+  let puzzles = 0, stuck = 0;
   while (!S.won && S.day < maxDays) {
     const last = S.sectors.at(-1);
-    if (!last.solved) { last.vals = [...last.p.sol]; G.checkSector(S, S.sectors.length - 1); }
+    if (!last.solved) { last.vals = [...last.p.sol]; G.checkSector(S, S.sectors.length - 1); puzzles++; }
     if (G.openSector(S)) { marks.push(S.day); continue; }
     plan(S);
     G.autoStaff(S);
     for (const t of G.TECH) G.research(S, t.id);
     const story = G.storyOp(S);
-    if (story && G.chance(S, story) >= 0.6) { G.runOp(S, story); continue; }
-    const full = S.crew.length >= G.beds(S) + 2;
-    const best = S.ops.map(o => [G.chance(S, o) * (o.kind === 'crew' ? (full ? 0 : 3) : o.kind === 'funds' ? (story ? 1 : 3) : 1.2), o]).sort((a, b) => b[0] - a[0])[0][1];
-    G.runOp(S, best);
+    let op = story && G.canLaunch(S, story) ? story : null;
+    if (!op) {
+      const full = S.crew.length >= G.beds(S) + 2;
+      const worth = o => o.kind === 'crew' ? (full ? 0 : 3) : o.kind === 'funds' ? (story ? 1 : 3) : 1.2;
+      op = S.ops.filter(o => G.canLaunch(S, o)).sort((a, b) => worth(b) - worth(a))[0];
+    }
+    if (op) { G.finishOp(S, op, Math.random() < skill); puzzles++; } else { G.endDay(S); stuck++; }
   }
-  return { S, marks };
+  return { S, marks, puzzles, stuck };
 }
