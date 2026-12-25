@@ -326,6 +326,11 @@ function close(S, won) {
   return m.over;
 }
 
+// Days until every wounded Strike crew member is back; 0 when nobody there is hurt.
+export const strikeHeal = S => Math.max(0, ...platforms(S).filter(q => q.pl.dept === 0).flatMap(q => q.pl.crew.map(id => crewById(S, id).hurt)));
+export const canLaunchAny = S => [storyOp(S), ...S.ops].some(o => o && canLaunch(S, o));
+export function restUntilHealed(S) { for (let n = strikeHeal(S); n > 0; n--) endDay(S); }
+
 export function endDay(S) {
   const t = totals(S);
   S.day++;

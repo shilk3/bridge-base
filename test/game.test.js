@@ -88,6 +88,17 @@ test('simulating pays part of the reward, and never works on the story', () => {
   assert.equal(S.funds, funds + 50 + income);
   assert.equal(G.simulate(S, { ...op, kind: 'story' }), null);
 });
+test('a wounded Strike team can always rest its way back to work', () => {
+  const S = built();
+  G.setDept(S, 0, 0, 0);
+  G.assign(S, 0, 0, S.crew[0].id);
+  S.crew[0].hurt = 4;
+  assert.equal(G.canLaunchAny(S), false);
+  assert.equal(G.strikeHeal(S), 4);
+  G.restUntilHealed(S);
+  assert.equal(S.day, 5);
+  assert.equal(G.totals(S).out[0], S.crew[0].apt[0]);
+});
 test('saves from the hint version still load', () => {
   const S = built();
   S.hints = 4; S.tech = ['sonar']; delete S.mission;

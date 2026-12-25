@@ -100,6 +100,8 @@ function goal() {
   if (!s.solved) return `Build ${name}: give every platform as many bridges as its number, and join them all into one base.`;
   const plats = G.platforms(S);
   if (!plats.some(q => q.pl.dept === 0 && q.pl.crew.length)) return 'Your platforms are ready. Select one, make it Strike, and send crew there. Its number is how many it holds.';
+  const heal = G.strikeHeal(S), days = `${heal} day${heal > 1 ? 's' : ''}`;
+  if (heal && !G.canLaunchAny(S)) return `Your Strike crew are wounded, so you have too little power to launch. Rest for ${days} in Operations and they will recover.`;
   if (op) return G.canLaunch(S, op) ? `You are ready for “${op.name}”. Launch it from Operations.` : `Next is “${op.name}”. Run smaller operations for recruits and raise your power to at least ${Math.ceil(op.diff * G.RULES.minPower)}.`;
   const o = G.canOpen(S);
   return o.ok ? `You can afford ${G.SECTORS[k + 1].name}. Open it on the sea chart.` : `Next is ${G.SECTORS[k + 1].name}. ${o.why}`;
@@ -118,11 +120,13 @@ const PANELS = {
     const reward = o => o.kind === 'funds' ? `${o.reward} funds` : o.kind === 'rp' ? `${o.reward} research` : o.kind === 'crew' ? `${o.reward} recruits` : `${o.reward} recruits and ${o.cash} funds`;
     const row = (o, id) => {
       const ok = G.canLaunch(S, o), n = G.spare(S, o);
-      return `<li class="row"><div><h3>${o.name}</h3>${o.text ? `<p>${o.text}</p>` : ''}<p class="muted">${o.n} platforms. ${ok ? n ? `Survives ${n} mistake${n > 1 ? 's' : ''}` : 'No mistakes allowed' : `Needs ${Math.ceil(o.diff * G.RULES.minPower)} power to launch`}${n < 2 ? `, ${n ? 'two' : 'one'} at ${Math.ceil(o.diff * G.RULES.spareAt[n])} power` : ''}. Earns ${reward(o)}.</p></div>
+      return `<li class="row"><div><h3>${o.name}</h3>${o.text ? `<p>${o.text}</p>` : ''}<p class="muted">${o.n} platforms. ${ok ? n ? `Survives ${n} mistake${n > 1 ? 's' : ''}` : 'No mistakes allowed' : `Needs ${Math.ceil(o.diff * G.RULES.minPower)} power to launch`}${ok && n < 2 ? ` (${n + 1} with ${Math.ceil(o.diff * G.RULES.spareAt[n])} power)` : ''}. Earns ${reward(o)}.</p></div>
         <div class="launch"><button class="${id === 'story' ? 'go' : ''}" data-k="op${id}" data-do="op" data-v="${id}" ${ok ? '' : 'disabled'}>Launch</button>${id === 'story' ? '' : `<button data-k="sim${id}" data-do="sim" data-v="${id}">Simulate ${Math.round(G.chance(S, o) * 100)}%</button>`}</div></li>`;
     };
+    const heal = G.strikeHeal(S);
     const full = G.beds(S) + G.barracks(S) - S.crew.length;
     return `<h2>Operations</h2><p class="muted">Launch to solve the operation yourself. Simulate leaves it to the odds for half the reward. Either takes a day. Your power is ${G.totals(S).power}. ${full > 0 ? `You have room for ${full} more crew.` : 'You have no room for recruits.'}</p>
+      ${heal ? `<div class="acts"><button class="${G.canLaunchAny(S) ? '' : 'go'}" data-k="heal" data-do="heal">Rest ${heal} day${heal > 1 ? 's' : ''} until Strike recovers</button></div>` : ''}
       <ul class="list">${st ? row(st, 'story') : ''}${S.ops.map((o, i) => row(o, i)).join('')}</ul>
       <div class="acts"><button data-k="rest" data-do="rest">Rest for a day</button></div>
       ${S.log.length ? `<h3>Reports</h3><ul class="log">${S.log.slice(0, 6).map(l => `<li><span class="odds ${l.good ? '' : 'low'}">Day ${l.day}</span> ${esc(l.text)}</li>`).join('')}</ul>` : ''}`;
@@ -226,6 +230,7 @@ const ACT = {
   quit2: () => { G.abandon(S); confirmQuit = false; },
   home: () => { S.mission = null; msg = ''; tab = 'ops'; view = Math.min(S.sectors.length - 1, view); },
   rest: () => { G.endDay(S); msg = 'A quiet day. The crew rested and the stores filled up.'; },
+  heal: () => { G.restUntilHealed(S); msg = 'Your Strike crew are back on their feet.'; },
   dept: v => { G.setDept(S, view, sel, v === '' ? null : +v); msg = ''; },
   fill: () => G.fill(S, view, sel),
   in: v => G.assign(S, view, sel, +v),
