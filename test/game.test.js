@@ -125,12 +125,49 @@ test('a mission saved with the old single-bridge plan still loads', () => {
   G.migrate(S);
   assert.deepEqual(S.mission.plan, { [e]: 1 });
 });
+test('the report matches what changed', () => {
+  const { S, op } = mission(0.8), { funds, rp } = S, crew = S.crew.length, r = solve(S);
+  assert.equal(S.mission.over, r);
+  assert.deepEqual([r.won, r.name, r.cash, r.before.Funds, r.after.Funds], [true, op.name, 100, funds, S.funds]);
+  assert.equal(S.funds - funds, r.cash + r.income);
+  assert.equal(S.rp - rp, r.rp + r.study);
+  assert.equal(S.crew.length - crew, r.recruits.length);
+});
+test('winning the story finishes it, and unlocks paying for the next sector', () => {
+  const S = built(), op = G.storyOp(S), r = G.finishOp(S, op, true);
+  assert.equal(r.recruits.length, op.reward);
+  assert.equal(G.storyOp(S), null);
+  assert.deepEqual(G.steps(S).map(q => q.done), [true, true, false]);
+  assert.ok(G.canOpen(S).ok);
+});
+test('side operations are never repeated the next day, or twice in one', () => {
+  const S = built();
+  S.tech = ['spotter'];
+  for (let k = 0; k < 300; k++) {
+    const old = S.ops.map(o => o.name);
+    G.endDay(S);
+    const names = S.ops.map(o => o.name);
+    assert.ok(names.every(q => q && !old.includes(q)));
+    assert.equal(new Set(names).size, names.length);
+  }
+});
+test('posting idle crew fills beds without moving anyone', () => {
+  const S = built();
+  G.setDept(S, 0, 0, 0); G.setDept(S, 0, 1, 2);
+  G.assign(S, 0, 0, S.crew[0].id);
+  const n = G.postable(S), before = G.idle(S).length;
+  G.postIdle(S);
+  assert.ok(S.sectors[0].plats[0].crew.includes(S.crew[0].id));
+  assert.equal(before - G.idle(S).length, n);
+  assert.equal(G.postable(S), 0);
+});
 test('operations below the minimum power cannot be launched', () => assert.equal(mission(0.7).started, false));
 test('simulating pays part of the reward, and never works on the story', () => {
   const { S } = mission(0.7), op = { kind: 'funds', name: 'Test', reward: 100, diff: 0.001 };
   let r, funds, income;
-  do { funds = S.funds; income = G.totals(S).income; r = G.simulate(S, op); } while (!r.won);
+  do { funds = S.funds; income = G.totals(S).income; S.report = null; r = G.simulate(S, op); } while (!r.won);
   assert.equal(S.funds, funds + 50 + income);
+  S.report = null;
   assert.equal(G.simulate(S, { ...op, kind: 'story' }), null);
 });
 test('a wounded Strike team can always rest its way back to work', () => {
