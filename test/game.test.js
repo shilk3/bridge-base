@@ -190,6 +190,24 @@ test('saves from the hint version still load', () => {
   assert.ok(S.ops.every(o => o.n > 8));
 });
 
+test('crew names share no words until the lists run out, and are always unique', () => {
+  const S = G.newGame(1);
+  const spread = n => { while (S.crew.length < n) S.crew.push(G.recruit(S)); return S.crew.map(c => c.name); };
+  assert.equal(new Set(spread(90).flatMap(n => n.split(' '))).size, 180);
+  assert.equal(new Set(spread(250)).size, 250);
+});
+test('an older crew full of Rusty Crabs gets distinct names once', () => {
+  const S = built(), old = ['Rusty Crab', 'Rusty Eel', 'Tin Crab', 'Salt Seal', 'Rusty Seal', 'Loud Tern'];
+  S.crew.forEach((c, i) => { c.name = old[i]; });
+  delete S.renamed;
+  G.migrate(S);
+  const names = S.crew.map(c => c.name);
+  assert.deepEqual([names[0], names[3], names[5]], ['Rusty Crab', 'Salt Seal', 'Loud Tern']);
+  assert.equal(new Set(names.flatMap(n => n.split(' '))).size, 12);
+  G.migrate(S);
+  assert.deepEqual(S.crew.map(c => c.name), names);
+});
+
 test('the campaign can be won', () => {
   for (let i = 0; i < 3; i++) assert.ok(play().S.won);
 });

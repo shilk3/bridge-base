@@ -60,23 +60,42 @@ const SIDE = {
   rp: ['Photograph a prototype', 'Recover a lost torpedo', 'Copy the shipyard plans', 'Tap an undersea cable',
     'Borrow a radar manual', 'Raise a sunken laboratory', 'Follow a test submarine', 'Decode a signal buoy', 'Interview a defector', 'Chart a hidden trench'],
 };
-const FIRST = ['Copper', 'Quiet', 'Salt', 'Lucky', 'Iron', 'Velvet', 'Crooked', 'Early', 'Tin', 'Amber', 'Stubborn', 'Paper', 'Silver', 'Rusty', 'Polite', 'Midnight', 'Loud', 'Gentle'];
-const LAST = ['Gannet', 'Walrus', 'Heron', 'Otter', 'Marlin', 'Puffin', 'Barnacle', 'Pelican', 'Squid', 'Tern', 'Lobster', 'Seal', 'Cormorant', 'Urchin', 'Narwhal', 'Petrel', 'Eel', 'Crab'];
+const FIRST = `Copper Quiet Salt Lucky Iron Velvet Crooked Early Tin Amber Stubborn Paper Silver Rusty Polite Midnight Loud Gentle
+Brass Hollow Sunday Crimson Frosty Clever Drowsy Electric Feral Golden Humble Indigo Jolly Lonesome Marble Nimble Odd Patient
+Reckless Scarlet Thunder Umber Vagrant Wandering Wooden Zesty Ashen Bitter Cobalt Dapper Emerald Faded Grumpy Hasty Ivory Jagged
+Kindly Lanky Mellow Noble Opal Plucky Restless Sable Tangled Uneasy Violet Wicked Woolly Barefoot Candid Dusty Elder Flint
+Gravel Honest Idle Juniper Laughing Misty Neon Olive Pepper Quartz Ragged Smoky Tidy Unlucky Wry Winter Bold Cinder`.split(/\s+/);
+const LAST = `Gannet Walrus Heron Otter Marlin Puffin Barnacle Pelican Squid Tern Lobster Seal Cormorant Urchin Narwhal Petrel Eel Crab
+Albatross Badger Condor Dolphin Egret Falcon Gecko Hornet Ibis Jackal Kestrel Lynx Magpie Newt Osprey Panther Quail Raven
+Stingray Toucan Viper Wolf Yak Zebra Anchovy Bison Cobra Dingo Ermine Ferret Gull Hare Iguana Jellyfish Koala Lemur
+Mongoose Nautilus Octopus Porcupine Rook Sturgeon Tortoise Vulture Weasel Beetle Cuttlefish Dragonfly Finch Grouper Hedgehog Kingfisher Limpet Moth
+Orca Plover Ram Salamander Turbot Wren Adder Bittern Coyote Dory Fox Goose Halibut Jaguar Mackerel Ocelot Piranha Stork`.split(/\s+/);
 
 const pick = a => a[Math.floor(Math.random() * a.length)];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
+// A name made from the words the current crew uses least, so nothing repeats until every word is taken.
+function newName(names) {
+  const rarest = (words, k) => {
+    const uses = new Map(words.map(w => [w, 0]));
+    for (const n of names) { const w = n.split(' ')[k]; if (uses.has(w)) uses.set(w, uses.get(w) + 1); }
+    const least = Math.min(...uses.values());
+    return words.filter(w => uses.get(w) === least);
+  };
+  const first = rarest(FIRST, 0), last = rarest(LAST, 1);
+  let name;
+  for (let t = 0; t < 200; t++) { name = `${pick(first)} ${pick(last)}`; if (!names.includes(name)) break; }
+  return name;
+}
+
 export function recruit(S) {
   const ceil = 2.2 + S.story * 0.35, star = Math.floor(Math.random() * 5);
   const apt = DEPTS.map((_, d) => clamp(Math.round(0.6 + Math.random() * ceil + (d === star ? 1.4 : 0)), 1, 6));
-  const used = new Set(S.crew.map(c => c.name));
-  let name;
-  for (let t = 0; t < 40; t++) { name = pick(FIRST) + ' ' + pick(LAST); if (!used.has(name)) break; }
-  return { id: S.nextId++, name, apt, hurt: 0 };
+  return { id: S.nextId++, name: newName(S.crew.map(c => c.name)), apt, hurt: 0 };
 }
 
 export function newGame(seed = Math.floor(Math.random() * 1e9)) {
-  const S = { v: 1, seed, day: 1, funds: RULES.startFunds, rp: 0, story: 0, won: false, sectors: [], crew: [], tech: [], ops: [], mission: null, report: null, log: [], nextId: 1 };
+  const S = { v: 1, renamed: true, seed, day: 1, funds: RULES.startFunds, rp: 0, story: 0, won: false, sectors: [], crew: [], tech: [], ops: [], mission: null, report: null, log: [], nextId: 1 };
   for (let i = 0; i < RULES.startCrew; i++) S.crew.push(recruit(S));
   // Guarantee a playable opening: two people who can fight.
   S.crew[0].apt[0] = 4; S.crew[1].apt[0] = 3;
@@ -98,6 +117,17 @@ export function migrate(S) {
   S.tech = S.tech.map(t => t === 'sonar' ? 'spotter' : t);
   S.mission ??= null;
   S.report ??= null;
+  if (!S.renamed) {
+    // Older crews shared a handful of words. The first person with each word keeps their name.
+    const words = new Set(), again = [];
+    for (const c of S.crew) {
+      const w = c.name.split(' ');
+      if (w.some(q => words.has(q))) again.push(c); else w.forEach(q => words.add(q));
+    }
+    again.forEach(c => { c.name = ''; });
+    again.forEach(c => { c.name = newName(S.crew.map(q => q.name)); });
+    S.renamed = true;
+  }
   if (S.mission?.over && !S.mission.over.after) S.mission = null; // already settled, before reports existed
   const m = S.mission;
   if (m && !m.plan) { m.plan = m.draft ? { [m.draft.e]: m.draft.add } : {}; delete m.draft; }
