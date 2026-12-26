@@ -44,8 +44,9 @@ export function links(p) {
   return r;
 }
 
-export function connected(p, vals) {
-  const { at } = links(p), seen = new Set([0]), todo = [0];
+// Platforms that can be walked to from one platform.
+export function reach(p, vals, from) {
+  const { at } = links(p), seen = new Set([from]), todo = [from];
   while (todo.length) {
     const i = todo.pop();
     for (const e of at[i]) if (vals[e] > 0) {
@@ -53,8 +54,9 @@ export function connected(p, vals) {
       if (!seen.has(j)) { seen.add(j); todo.push(j); }
     }
   }
-  return seen.size === p.isl.length;
+  return seen;
 }
+export const connected = (p, vals) => reach(p, vals, 0).size === p.isl.length;
 
 export const count = (p, vals, i) => links(p).at[i].reduce((s, e) => s + vals[e], 0);
 export const blocked = (p, vals, e) => links(p).cross[e].some(f => vals[f] > 0);

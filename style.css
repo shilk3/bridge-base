@@ -16,7 +16,7 @@ header{background:var(--accent);padding:12px max(16px,calc(50vw - 604px));displa
 #stats div{display:flex;gap:6px;align-items:baseline}
 #stats dt{font-size:14px}#stats dd{font-weight:700;font-size:19px;font-variant-numeric:tabular-nums}
 header a{color:#2a0d02;font-weight:700;padding:10px 0}
-#goal{background:#0b3038;color:#fff;padding:10px max(16px,calc(50vw - 604px))}
+#goal{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;background:#0b3038;color:#fff;padding:10px max(16px,calc(50vw - 604px))}
 main{max-width:1240px;margin:auto;padding:16px;display:grid;gap:16px;align-items:start}
 @media(min-width:880px){main{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)}}
 button{font:inherit;color:inherit;cursor:pointer;min-height:44px;border:0;border-radius:6px;padding:8px 14px;background:var(--tint);font-weight:600}
@@ -104,3 +104,13 @@ g[data-i]{cursor:pointer}
 .steps ol{margin:0;padding-left:22px;display:grid;gap:4px;font-size:15px;color:var(--soft)}
 .steps .now{color:var(--ink);font-weight:700}.steps b{color:var(--good)}
 @media(max-width:600px){#stats{flex-wrap:nowrap;justify-content:space-between;gap:12px}#stats div{display:block;white-space:nowrap}#stats dt{line-height:1.2}#stats dd{line-height:1.2}}
+#say{flex:1 1 260px}#jump:empty{display:none}#goal.alert{background:#8f1030}
+.from .deck{fill:#7fb2f0}.from .leg{fill:#2f5f9e}.from .rim{stroke:#cfe3fb}
+.to .deck{fill:#c2183f}.to .leg{fill:#5c0a1e}.to .rim{stroke:#f0a3b4}.to text{fill:#fff}
+.target{fill:none;stroke:#c2183f;stroke-width:8;stroke-dasharray:16 9}.broken{fill:none;stroke:#8f1030;stroke-width:12;stroke-linecap:round}
+.alarm{background:#8f1030;color:#fff;border-radius:6px;padding:12px 14px;display:grid;gap:4px}
+.track{display:flex;gap:3px;align-items:flex-end;margin-top:12px;height:34px}
+.track i{flex:1;height:10px;background:var(--deep);border-radius:2px;position:relative}.track i.gone{background:#c2183f}
+.track svg{position:absolute;bottom:8px;left:50%;width:34px;margin-left:-17px}
+.track b{width:22px;height:22px;background:#c2183f;border:3px solid #f0a3b4;border-radius:6px}
+.track{margin-top:18px}

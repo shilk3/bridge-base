@@ -8,6 +8,8 @@ A browser game that mixes the logic puzzle Bridges (Hashiwokakero) with the sea-
 2. **Staff.** The solved puzzle becomes your base. A platform's number is how many crew it holds, and each bridge between two platforms of the same department boosts both.
 3. **Launch.** Every operation is another, harder puzzle where wrong bridges fail the mission. Operations bring in recruits, funds and research. Winning a story operation opens the next sector.
 
+4. **Defend.** Attacks arrive every few days. Build a route from one platform to another before the enemy, who moves each time you do.
+
 There are seven sectors. Every new campaign generates new puzzles, each with one solution that can be reached without guessing.
 
 ## Running it

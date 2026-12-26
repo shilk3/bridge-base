@@ -16,7 +16,7 @@ function plan(S) {
 // skill is the chance of solving an operation puzzle without failing it.
 export function play(skill = 0.8, maxDays = 400) {
   const S = G.newGame(), marks = [];
-  let puzzles = 0, stuck = 0;
+  let puzzles = 0, stuck = 0, raids = 0;
   while (!S.won && S.day < maxDays) {
     const last = S.sectors.at(-1);
     if (!last.solved) { last.vals = [...last.p.sol]; G.checkSector(S, S.sectors.length - 1); puzzles++; }
@@ -24,6 +24,7 @@ export function play(skill = 0.8, maxDays = 400) {
     plan(S);
     G.autoStaff(S);
     for (const t of G.TECH) G.research(S, t.id);
+    if (G.raidDue(S)) { G.finishOp(S, G.raidOp(S), Math.random() < skill); puzzles++; raids++; continue; }
     const story = G.storyOp(S);
     let op = story && G.canLaunch(S, story) ? story : null;
     if (!op) {
@@ -33,5 +34,5 @@ export function play(skill = 0.8, maxDays = 400) {
     }
     if (op) { G.finishOp(S, op, Math.random() < skill); puzzles++; } else { G.endDay(S); stuck++; }
   }
-  return { S, marks, puzzles, stuck };
+  return { S, marks, puzzles, stuck, raids };
 }

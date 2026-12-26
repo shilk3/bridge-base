@@ -39,7 +39,7 @@ input{width:100%;height:44px;accent-color:#f0602b}:focus-visible{outline:3px sol
   <script>/* The standalone copy has no game beside it. */ if (/\/handbook(\.html)?$/.test(location.pathname)) document.getElementById('back').hidden = false;</script>
   <h1>Bridge Base handbook</h1>
   <p>Solve a Bridges puzzle and the solution becomes your sea base. Staff it, launch operations from it, and earn the next stretch of water.</p>
-  <nav><a href="#puzzles">Puzzles</a><a href="#base">Base</a><a href="#crew">Crew</a><a href="#operations">Operations</a><a href="#lab">Lab</a><a href="#campaign">Campaign</a></nav>
+  <nav><a href="#puzzles">Puzzles</a><a href="#base">Base</a><a href="#crew">Crew</a><a href="#operations">Operations</a><a href="#attacks">Attacks</a><a href="#lab">Lab</a><a href="#campaign">Campaign</a></nav>
 </header>
 
 <section class="sea two" id="puzzles">
@@ -86,7 +86,7 @@ input{width:100%;height:44px;accent-color:#f0602b}:focus-visible{outline:3px sol
   <h2>One operation a day</h2>
   <p>Each day offers at least three new side operations: one for funds, one for recruits and one for research. Intel and Spotter planes add more. A story operation joins them once your newest sector is built. Launching any of them, or resting, ends the day and collects your base’s income.</p>
   <p><b>Story operations</b> are won once and move the campaign forward. <b>Side operations</b> are optional jobs that build up your base, and a new set replaces them every day whether you do one or not.</p>
-  <p>After each operation, a report shows what you gained, who was wounded, how your base changed and what to do next.</p>
+  <p>After each operation, a report shows what you gained, who was wounded, how your base changed and what to do next. The bar at the top of the game always shows your next step, usually with a button that takes you there.</p>
   <h3>Every launch is a puzzle</h3>
   <p>Launching gives you a new Bridges puzzle to solve. Bridges you build here are final, and a wrong one is a mistake.</p>
   <ul>
@@ -107,6 +107,24 @@ input{width:100%;height:44px;accent-color:#f0602b}:focus-visible{outline:3px sol
   <table><thead><tr><th>Story wins</th><th class="n">Funds</th><th class="n">Recruits</th><th class="n">Research</th></tr></thead><tbody id="side"></tbody></table>
 </section>
 
+<section class="sea" id="attacks"><div>
+  <h2>Attacks</h2>
+  <p id="raidwhen"></p>
+  <h3>Defending</h3>
+  <ul>
+    <li>Connect the blue start platform to the red one under attack. You don’t have to finish the board.</li>
+    <li>Build outwards from the start. Each new bridge must touch a platform you already hold.</li>
+    <li>The board follows the usual puzzle rules, and one bridge per gap is enough. Work out where the solution has bridges.</li>
+    <li>Every bridge you build moves the enemy one step closer. A wrong one collapses and still costs the move.</li>
+    <li>You can plan several bridges in a row. Build puts them up in the order you planned them and stops at the first wrong one.</li>
+  </ul>
+  <p>There is no timer: the enemy only moves when you build. Giving up counts as a loss.</p>
+  <h3>Spare moves</h3>
+  <p id="raidmoves"></p>
+  <h3>Winning and losing</h3>
+  <p id="raidend"></p>
+</div></section>
+
 <section id="lab">
   <h2>Research upgrades</h2>
   <p>Lab output arrives as research every day, and some side operations bring more. Upgrades are permanent and can be bought in any order.</p>
@@ -124,14 +142,14 @@ input{width:100%;height:44px;accent-color:#f0602b}:focus-visible{outline:3px sol
 </section>
 
 <script type="module">
-import { RULES as R, DEPTS, SECTORS, STORY, TECH, oddsFor, storyReward, sideSize, storySize } from './js/game.js';
+import { RULES as R, DEPTS, SECTORS, STORY, TECH, oddsFor, storyReward, sideSize, storySize, raidPrize } from './js/game.js';
 import { icon, oct } from './js/art.js';
 const $ = id => document.getElementById(id), pc = v => Math.round(v * 100) + '%';
 const rows = (id, list) => { $(id).innerHTML = list.map(r => `<tr>${r.map(c => `<td${typeof c === 'number' || /^\d+ to \d+$/.test(c) ? ' class="n"' : ''}>${c}</td>`).join('')}</tr>`).join(''); };
 
 const more = [
   'Its full output counts towards operation power. Strike crew are the ones who can be wounded.',
-  `Half its output counts towards operation power. Every ${R.scoutPer} points also finds one more side operation each day, up to ${R.maxScouts}.`,
+  `Half its output counts towards operation power. Every ${R.scoutPer} points also finds one more side operation each day, up to ${R.maxScouts}, and every ${R.warnPer} points spots attacks a day sooner.`,
   'Its output becomes research every day.',
   `Each point of output earns ${R.fundsPer} funds a day, on top of a basic ${R.baseFunds}.`,
   `Every ${R.healPer} points of output takes a day off healing time.`,
@@ -143,6 +161,10 @@ $('wounds').innerHTML = `A failed operation wounds one to three Strike crew, mor
 $('power').textContent = `Power is all your Strike output, half your Intel output, and any upgrades. Each operation has a difficulty to compare it with.`;
 rows('spare', [[`Under ${pc(R.minPower)}`, 'You cannot launch it'], [`${pc(R.minPower)} or more`, 'The first mistake fails it'], ...R.spareAt.map((v, i) => [`${pc(v)} or more`, `You survive ${i + 1} mistake${i ? 's' : ''}`])]);
 $('sizes').textContent = `Side operations have ${sideSize(0, R.sideMin)} to ${sideSize(0, R.sideMax)} platforms at the start and ${sideSize(6, R.sideMin)} to ${sideSize(6, R.sideMax)} by the last sector. Story operations grow from ${storySize(0)} to ${storySize(6)}. The game makes ${R.choices} puzzles each time and gives you the hardest.`;
+const prize = n => raidPrize(n), [every, most] = R.raidEvery;
+$('raidwhen').textContent = `Once you have built ${R.raidFrom} sectors, the enemy attacks one of your platforms every ${every} to ${most} days. You get ${R.warn} day’s warning, and Intel can add up to ${R.maxExtraWarn} more. The target is ringed in red on the sea chart. When the attack arrives you have to defend before launching anything else, but you can move crew first. Defending takes the day. Attacks stop when you win the campaign.`;
+$('raidmoves').textContent = `The enemy starts just far enough away for the shortest route, plus ${R.raidMoves} spare move. You get one more at each of ${R.raidSteps.map(pc).join(', ').replace(/, ([^,]*)$/, ' and $1')} of the attack’s difficulty, which is ${pc(R.raidDiff)} of the current story operation’s.`;
+$('raidend').textContent = `Winning earns funds and recruits, from ${prize(1).cash} funds and ${prize(1).reward} recruit up to ${prize(6).cash} funds and ${prize(6).reward} recruits. If the attack gets through, the platform produces nothing for ${R.raidOut} days and half its crew are wounded. You never lose a platform or crew for good.`;
 $('sim').textContent = `You can leave any side operation to the dice for ${pc(R.simShare)} of its reward. Matching its difficulty gives a ${pc(R.evenOdds)} chance, and the odds stay between ${pc(R.minOdds)} and ${pc(R.maxOdds)}. Story operations have to be solved.`;
 $('begin').textContent = `You begin with ${R.startCrew} crew, ${R.startFunds} funds and the first sector already paid for.`;
 const lo = 0.6 + R.sideMin, hi = 0.6 + R.sideMax;

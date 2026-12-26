@@ -1,9 +1,9 @@
 // Campaign rules: crew, departments, operations, research. No DOM.
-import { blocked, count, generate, status } from './puzzle.js';
+import { blocked, count, generate, links, reach, status } from './puzzle.js';
 
 export const DEPTS = [
   { id: 'strike', name: 'Strike', does: 'Adds its full output to operation power.' },
-  { id: 'intel', name: 'Intel', does: 'Adds half its output to power, and scouts extra side operations.' },
+  { id: 'intel', name: 'Intel', does: 'Adds half its output to power, scouts extra side operations and spots attacks sooner.' },
   { id: 'lab', name: 'Lab', does: 'Its output becomes research every day.' },
   { id: 'supply', name: 'Supply', does: 'Earns 5 funds a day for each point of output.' },
   { id: 'medical', name: 'Medical', does: 'Gets wounded crew back sooner.' },
@@ -15,6 +15,8 @@ export const RULES = {
   baseFunds: 40, fundsPer: 5, scoutPer: 25, maxScouts: 3, healDays: 4, healPer: 10,
   evenOdds: 0.7, slope: 0.8, minOdds: 0.05, maxOdds: 0.97, hurtOnWin: 0.2,
   minPower: 0.75, spareAt: [1, 1.5], simShare: 0.5, choices: 80,
+  raidFrom: 2, raidEvery: [4, 6], warn: 1, warnPer: 30, maxExtraWarn: 2,
+  raidDiff: 0.7, raidMoves: 1, raidSteps: [0.75, 1, 1.5], raidOut: 3,
   suits: 8, hover: 35, sideMin: 0.45, sideMax: 0.95,
 };
 export const oddsFor = (power, diff) => clamp(RULES.evenOdds + (power / diff - 1) * RULES.slope, RULES.minOdds, RULES.maxOdds);
@@ -95,7 +97,7 @@ export function recruit(S) {
 }
 
 export function newGame(seed = Math.floor(Math.random() * 1e9)) {
-  const S = { v: 1, renamed: true, seed, day: 1, funds: RULES.startFunds, rp: 0, story: 0, won: false, sectors: [], crew: [], tech: [], ops: [], mission: null, report: null, log: [], nextId: 1 };
+  const S = { v: 1, renamed: true, seed, day: 1, funds: RULES.startFunds, rp: 0, story: 0, won: false, sectors: [], crew: [], tech: [], ops: [], mission: null, report: null, raid: null, log: [], nextId: 1 };
   for (let i = 0; i < RULES.startCrew; i++) S.crew.push(recruit(S));
   // Guarantee a playable opening: two people who can fight.
   S.crew[0].apt[0] = 4; S.crew[1].apt[0] = 3;
@@ -117,6 +119,7 @@ export function migrate(S) {
   S.tech = S.tech.map(t => t === 'sonar' ? 'spotter' : t);
   S.mission ??= null;
   S.report ??= null;
+  S.raid ??= null;
   if (!S.renamed) {
     // Older crews shared a handful of words. The first person with each word keeps their name.
     const words = new Set(), again = [];
@@ -182,7 +185,7 @@ export const linkRate = S => has(S, 'truss') ? RULES.trussLink : RULES.link;
 
 export function output(S, s, i) {
   const pl = s.plats[i];
-  if (pl.dept === null) return 0;
+  if (pl.dept === null || pl.out) return 0;
   const raw = pl.crew.reduce((n, id) => { const c = crewById(S, id); return n + (c && !c.hurt ? c.apt[pl.dept] : 0); }, 0);
   return raw * (1 + linkRate(S) * matching(s, i));
 }
@@ -230,7 +233,7 @@ export function reinforcement(S) {
   const story = storyOp(S), op = story || [...S.ops].sort((a, b) => a.diff - b.diff)[0];
   if (S.mission || canLaunch(S, op) || (!story && canLaunchAny(S))) return null;
   const T = structuredClone(S), moves = [], before = totals(S).power;
-  const spots = platforms(T).filter(q => q.pl.dept === 0).sort((a, b) => matching(b.s, b.i) - matching(a.s, a.i));
+  const spots = platforms(T).filter(q => q.pl.dept === 0 && !q.pl.out).sort((a, b) => matching(b.s, b.i) - matching(a.s, a.i));
   const busy = new Map(platforms(T).flatMap(q => q.pl.crew.map(id => [id, q.pl.dept])));
   const gain = c => c.apt[0] - (busy.get(c.id) === 1 ? c.apt[1] / 2 : 0);
   const free = T.crew.filter(c => !c.hurt && busy.get(c.id) !== 0 && gain(c) > 0).sort((a, b) => gain(b) - gain(a));
@@ -249,7 +252,7 @@ export function reinforce(S) {
 }
 
 // Crew without a post who could fill an empty bed right now, without moving anyone else.
-export const openBeds = S => platforms(S).filter(q => q.pl.dept !== null && q.pl.crew.length < q.cap);
+export const openBeds = S => platforms(S).filter(q => q.pl.dept !== null && !q.pl.out && q.pl.crew.length < q.cap);
 export const postable = S => Math.min(idle(S).length, openBeds(S).reduce((n, q) => n + q.cap - q.pl.crew.length, 0));
 export function postIdle(S) {
   for (const c of idle(S)) {
@@ -271,8 +274,8 @@ export function steps(S) {
 
 // Empty every platform, then place everyone where they are most useful.
 export function autoStaff(S) {
-  const spots = platforms(S).filter(q => q.pl.dept !== null);
-  spots.forEach(q => { q.pl.crew = []; });
+  const all = platforms(S).filter(q => q.pl.dept !== null), spots = all.filter(q => !q.pl.out);
+  all.forEach(q => { q.pl.crew = []; });
   const pairs = [];
   for (const q of spots) {
     const mult = 1 + linkRate(S) * matching(q.s, q.i);
@@ -319,8 +322,7 @@ function addCrew(S, n) {
   return joined;
 }
 
-function wound(S, n) {
-  const ids = platforms(S).filter(q => q.pl.dept === 0).flatMap(q => q.pl.crew);
+function wound(S, n, ids = platforms(S).filter(q => q.pl.dept === 0).flatMap(q => q.pl.crew)) {
   const fit = S.crew.filter(c => ids.includes(c.id) && !c.hurt), names = [];
   const days = totals(S).heal;
   while (n-- > 0 && fit.length) {
@@ -343,7 +345,7 @@ export function finishOp(S, op, won, share = 1, hurtCount = 0) {
     r.cash = cash;
     if (cash) { S.funds += cash; gains.push(`${cash} funds`); }
     if (op.kind === 'rp') { r.rp = part(op.reward); S.rp += r.rp; gains.push(`${part(op.reward)} research`); }
-    const want = part(op.kind === 'crew' || op.kind === 'story' ? op.reward : 0) + extra;
+    const want = part(['crew', 'story', 'raid'].includes(op.kind) ? op.reward : 0) + extra;
     if (want) {
       r.recruits = addCrew(S, want).map(c => c.id);
       const got = r.recruits.length;
@@ -353,10 +355,16 @@ export function finishOp(S, op, won, share = 1, hurtCount = 0) {
     const hurt = r.hurt = wound(S, hurtCount);
     if (op.kind === 'story') { S.story++; if (S.story === STORY.length) S.won = true; }
     text = `${op.name}: success. You gained ${gains.join(' and ')}.${hurt.length ? ` Wounded: ${hurt.join(', ')}.` : ''}`;
+  } else if (op.kind === 'raid') {
+    const pl = S.sectors[op.k].plats[op.i];
+    const hurt = r.hurt = wound(S, Math.ceil(pl.crew.length / 2), pl.crew);
+    pl.out = RULES.raidOut + 1; // endDay takes one off straight away
+    text = `${op.name}: the attack got through. The platform is out of action for ${RULES.raidOut} days.${hurt.length ? ` Wounded: ${hurt.join(', ')}.` : ''}`;
   } else {
     const hurt = r.hurt = wound(S, 1 + Math.min(2, Math.floor(S.story / 2)));
     text = `${op.name}: failed.${hurt.length ? ` Wounded: ${hurt.join(', ')}.` : ' Everyone got back unhurt.'}`;
   }
+  if (op.kind === 'raid') S.raid = null;
   note(S, text, won);
   const t = totals(S);
   r.income = t.income; r.study = t.out[2]; r.heal = t.heal;
@@ -368,14 +376,14 @@ export function finishOp(S, op, won, share = 1, hurtCount = 0) {
 
 // Leave a side operation to the dice, for part of the reward.
 export function simulate(S, op) {
-  if (op.kind === 'story' || S.mission || S.report) return null;
+  if (op.kind === 'story' || S.mission || S.report || raidDue(S)) return null;
   const won = Math.random() < chance(S, op);
   return S.report = finishOp(S, op, won, RULES.simShare, won && Math.random() < RULES.hurtOnWin ? 1 : 0);
 }
 
 // Launch an operation as a puzzle. plan maps gaps to bridges the player means to add; no holds their notes.
 export function startOp(S, op) {
-  if (S.mission || !canLaunch(S, op)) return false;
+  if (S.mission || raidDue(S) || !canLaunch(S, op)) return false;
   const p = puzzleOf(op.n, Math.floor(Math.random() * 1e9));
   S.mission = { op, p, vals: p.edges.map(() => 0), no: [], plan: {}, spare: spare(S, op), misses: 0, over: null };
   return true;
@@ -389,6 +397,7 @@ export const plannedCount = m => Object.values(m.plan).reduce((a, b) => a + b, 0
 export function plan(S, e) {
   const m = S.mission;
   if (!m || m.over) return false;
+  if (m.raid) return planRaid(m, e);
   const all = withPlan(m), now = m.plan[e] || 0;
   if (blocked(m.p, all, e)) return false;
   if (m.no.includes(e)) { m.no = m.no.filter(q => q !== e); return true; }
@@ -402,6 +411,7 @@ export function plan(S, e) {
 export function build(S) {
   const m = S.mission;
   if (!m || m.over || !plannedCount(m)) return null;
+  if (m.raid) return buildRaid(S);
   const bad = [];
   for (const [key, add] of Object.entries(m.plan)) {
     const e = +key;
@@ -416,14 +426,90 @@ export const abandon = S => S.mission && !S.mission.over ? close(S, false) : nul
 function close(S, won) {
   const m = S.mission;
   m.plan = {};
-  m.over = finishOp(S, m.op, won, 1, m.misses);
+  m.order = [];
+  m.over = finishOp(S, m.op, won, 1, m.raid ? 0 : m.misses);
   return m.over;
 }
 
-// Days until every wounded Strike crew member is back; 0 when nobody there is hurt.
-export const strikeHeal = S => Math.max(0, ...platforms(S).filter(q => q.pl.dept === 0).flatMap(q => q.pl.crew.map(id => crewById(S, id).hurt)));
+// Attacks. S.raid holds the next one: { day, k, i }, aimed at platform i of sector k.
+export const raidDue = S => !!S.raid && S.day >= S.raid.day;
+export const raidWarning = S => RULES.warn + Math.min(RULES.maxExtraWarn, Math.floor(totals(S).out[1] / RULES.warnPer));
+export const raidSeen = S => !!S.raid && S.day >= S.raid.day - raidWarning(S);
+export const raidPrize = n => ({ cash: 80 + n * 60, reward: 1 + Math.floor(n / 2) });
+export const raidSize = n => Math.round(11 + n * 1.5);
+export function raidOp(S) {
+  const { k, i } = S.raid, d = S.sectors[k].plats[i].dept;
+  return { kind: 'raid', name: `Defend ${d === null ? 'the empty platform' : DEPTS[d].name} at ${SECTORS[k].name}`, k, i,
+    diff: Math.round(STORY[Math.min(S.story, 6)].diff * RULES.raidDiff), n: raidSize(S.story), ...raidPrize(S.story) };
+}
+// Moves you can waste and still win.
+export const raidSpare = (S, op) => RULES.raidMoves + RULES.raidSteps.filter(r => totals(S).power >= op.diff * r).length;
+
+function scheduleRaid(S) {
+  if (S.raid || S.won || S.sectors.filter(s => s.solved).length < RULES.raidFrom) return;
+  const all = platforms(S).filter(q => !q.pl.out), used = all.filter(q => q.pl.crew.length), q = pick(used.length ? used : all);
+  const [a, b] = RULES.raidEvery;
+  if (q) S.raid = { day: S.day + a + Math.floor(Math.random() * (b - a + 1)), k: q.k, i: q.i };
+}
+
+// Steps from one platform to every other along the solution.
+function distances(p, from) {
+  const far = p.isl.map(() => -1), todo = [from];
+  far[from] = 0;
+  for (const i of todo) for (const e of links(p).at[i]) if (p.sol[e]) {
+    const j = p.edges[e][0] === i ? p.edges[e][1] : p.edges[e][0];
+    if (far[j] < 0) { far[j] = far[i] + 1; todo.push(j); }
+  }
+  return far;
+}
+
+export function startRaid(S) {
+  if (S.mission || S.report || !raidDue(S)) return false;
+  const op = raidOp(S), p = puzzleOf(op.n, Math.floor(Math.random() * 1e9));
+  let start = 0, end = 0, route = 0;
+  p.isl.forEach((_, i) => distances(p, i).forEach((d, j) => { if (d > route) { route = d; start = i; end = j; } }));
+  const foe = route + raidSpare(S, op);
+  S.mission = { raid: true, op, p, vals: p.edges.map(() => 0), no: [], plan: {}, order: [], start, end, route, foe, total: foe, misses: 0, over: null };
+  return true;
+}
+
+// In an attack, bridges can only grow out from the start, and the order they were planned in matters.
+function planRaid(m, e) {
+  const all = withPlan(m);
+  if (m.vals[e] || blocked(m.p, all, e)) return false;
+  if (m.no.includes(e)) { m.no = m.no.filter(q => q !== e); return true; }
+  const held = reach(m.p, all, m.start), full = m.p.edges[e].some(i => m.p.isl[i][2] <= count(m.p, all, i));
+  if (!m.plan[e] && !full && m.p.edges[e].some(i => held.has(i))) { m.plan[e] = 1; m.order.push(e); return true; }
+  delete m.plan[e];
+  m.no.push(e);
+  // Dropping a link can strand the ones planned after it.
+  const keep = m.order.filter(q => m.plan[q]);
+  m.plan = {}; m.order = [];
+  for (const q of keep) if (m.p.edges[q].some(i => reach(m.p, withPlan(m), m.start).has(i))) { m.plan[q] = 1; m.order.push(q); }
+  return true;
+}
+
+function buildRaid(S) {
+  const m = S.mission, { order } = m;
+  m.plan = {}; m.order = [];
+  for (const e of order) {
+    m.foe--;
+    if (!m.p.sol[e]) {
+      m.misses++;
+      m.no.push(e);
+      return m.foe > 0 ? { misses: 1 } : close(S, false);
+    }
+    m.vals[e] = 1;
+    if (reach(m.p, m.vals, m.start).has(m.end)) return close(S, true);
+    if (m.foe <= 0) return close(S, false);
+  }
+  return { misses: 0 };
+}
+
+// Days until all of Strike is working again, counting wounds and damaged platforms.
+export const strikeHeal = S => Math.max(0, ...platforms(S).filter(q => q.pl.dept === 0).flatMap(q => [q.pl.out || 0, ...q.pl.crew.map(id => crewById(S, id).hurt)]));
 export const canLaunchAny = S => [storyOp(S), ...S.ops].some(o => o && canLaunch(S, o));
-export function restUntilHealed(S) { for (let n = strikeHeal(S); n > 0; n--) endDay(S); }
+export function restUntilHealed(S) { for (let n = strikeHeal(S); n > 0 && !raidDue(S); n--) endDay(S); }
 
 export function endDay(S) {
   const t = totals(S);
@@ -431,6 +517,8 @@ export function endDay(S) {
   S.funds += t.income;
   S.rp += t.out[2];
   for (const c of S.crew) if (c.hurt) c.hurt--;
+  for (const q of platforms(S)) if (q.pl.out) q.pl.out--;
+  scheduleRaid(S);
   rollOps(S);
 }
 
