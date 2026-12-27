@@ -8,7 +8,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const KEY = 'bridge-base-1';
 const C = 100, mid = v => v * C + C / 2;
 
-let S, view = 0, tab = 'ops', sel = 0, msg = '', undo = [], confirmNew = false, confirmQuit = false, jump = '';
+let S, view = 0, tab = 'ops', sel = null, manual = false, msg = '', undo = [], confirmNew = false, confirmQuit = false, jump = '';
 
 const current = () => S.mission || S.sectors[view];
 
@@ -71,7 +71,7 @@ function drawBoard(s, k) {
   p.isl.forEach(([x, y, n], i) => {
     const c = count(p, all, i), pl = solved ? s.plats[i] : { dept: null, crew: [] }, cls = held ? i === s.start ? 'from' : i === s.end ? 'to' : held.has(i) ? 'done' : '' : solved ? 'done' : c === n ? 'done' : c > n ? 'over' : '';
     const d = pl.dept, on = solved && sel === i, target = solved && G.raidSeen(S) && S.raid.k === k && S.raid.i === i;
-    const label = solved ? `${d === null ? 'Empty platform' : G.DEPTS[d].name}, ${pl.crew.length} of ${n} crew${pl.out ? ', damaged' : ''}${target ? ', attack expected here' : ''}` : `${cls === 'from' ? 'Start, ' : cls === 'to' ? 'Under attack, ' : ''}Platform ${n}, ${c} ${s.plan ? 'built or planned' : 'built'}`;
+    const label = solved ? `${d === null ? 'Empty platform' : G.DEPTS[d].name}, ${pl.crew.length} of ${n} crew${d === null ? '' : `, makes ${makes(d, G.output(S, s, i))}`}${pl.out ? ', damaged' : ''}${target ? ', attack expected here' : ''}` : `${cls === 'from' ? 'Start, ' : cls === 'to' ? 'Under attack, ' : ''}Platform ${n}, ${c} ${s.plan ? 'built or planned' : 'built'}`;
     g += `<g data-i="${i}" ${solved ? `data-k="i${i}" tabindex="0" role="button"` : 'role="img"'} class="${cls}" aria-label="${label}" transform="translate(${mid(x)} ${mid(y)})">
       <path class="shadow" d="${oct(37)}" transform="translate(9 14)"/><path class="leg" d="${oct(37)}" transform="translate(0 7)"/>
       <path class="deck ${d === null ? '' : 'd' + d}" d="${oct(37)}"/>${solved ? '' : `<path class="rim" d="${oct(30)}"/>`}`;
@@ -79,11 +79,15 @@ function drawBoard(s, k) {
       for (let q = 0; q < n; q++) { const m = G.crewById(S, pl.crew[q]); g += `<path class="bed ${m ? (m.hurt ? 'hurt' : 'on') : ''}" d="${arc(q, n)}"/>`; }
       g += d === null ? `<text class="num" y="13">${n}</text>` : `<g transform="scale(.8)">${ART[d]}</g>`;
     } else g += `<text class="num" y="13">${n}</text>`;
+    if (solved && d !== null) {
+      const v = `${G.worth(d, G.output(S, s, i))}`, w = 26 + v.length * 17;
+      g += `<rect class="pill" x="${-w / 2}" y="43" width="${w}" height="30" rx="6"/><text class="made" y="68">${v}</text>`;
+    }
     if (pl.out) g += '<path class="broken" d="M-24 -24L24 24M-24 24L24 -24"/>';
     if (target) g += `<path class="target" d="${oct(50)}"/>`;
     g += `${on ? `<path class="sel" d="${oct(44)}"/>` : ''}</g>`;
   });
-  return `<svg class="${solved ? 'base' : 'puzzle'}" viewBox="0 0 ${p.w * C} ${p.h * C}">${g}</svg>`;
+  return `<svg class="${solved ? 'base' : 'puzzle'}" viewBox="0 0 ${p.w * C} ${p.h * C + (solved ? 26 : 0)}">${g}</svg>`;
 }
 
 function mini(s) {
@@ -153,6 +157,28 @@ function summary(r) {
     <div class="acts"><button class="go" data-k="home" data-do="home">${open.ok ? `Go to ${G.SECTORS[S.sectors.length].name}` : 'Return to base'}</button></div>`;
 }
 
+const makes = (d, out) => `${G.worth(d, out)} ${G.MAKES[d].unit}${G.MAKES[d].daily ? ' a day' : ''}`;
+
+// Details of the platform selected on the sea chart. Sits under the chart, apart from the base-wide tabs.
+function platCard() {
+  const s = S.sectors[view], pl = s.plats[sel];
+  if (!pl) return '<p class="tip">The number under each platform is what it makes right now. Tap a platform to see more or change it.</p>';
+  const cap = s.p.isl[sel][2], m = G.matching(s, sel), idle = G.idle(S), d = pl.dept, n = pl.crew.length;
+  const hurt = pl.crew.filter(id => G.crewById(S, id).hurt).length, gain = Math.round(G.linkRate(S) * 100);
+  if (d !== null) idle.sort((a, b) => b.apt[d] - a.apt[d]);
+  return `<div class="card"><div class="top"><h2>${d === null ? 'Empty platform' : G.DEPTS[d].name}</h2><button data-k="shut" data-do="shut">Close</button></div>
+    ${pl.out ? `<div class="alarm"><h3>Damaged</h3><p>Repairs take ${pl.out} more day${pl.out > 1 ? 's' : ''}. Until then this platform makes nothing.</p></div>` : ''}
+    ${d === null ? `<p>Room for ${cap} crew. Choose a department. The figures show what it would make here when full.</p>` : `<p>${G.DEPTS[d].does}</p>
+    <div class="levels"><div><span>Empty</span><b>0</b></div><div class="now"><span>Now, ${n} of ${cap} crew</span><b>${makes(d, G.output(S, s, sel))}</b></div><div><span>Full, ${cap} crew</span><b>${n === cap && !hurt && !pl.out ? '' : 'about '}${makes(d, G.whenFull(S, s, sel))}</b></div></div>
+    ${hurt ? `<p>${hurt} of the crew here ${hurt > 1 ? 'are' : 'is'} wounded and making nothing until they heal.</p>` : ''}
+    <p class="muted">${m ? `Includes +${m * gain}% from ${m} bridge${m > 1 ? 's' : ''} to other ${G.DEPTS[d].name} platforms.` : `Make a platform next to this one ${G.DEPTS[d].name} too, and each bridge between them adds ${gain}% to both.`}</p>
+    <div class="acts"><button class="go" data-k="fill" data-do="fill" ${idle.length && n < cap ? '' : 'disabled'}>${n === cap ? 'Full' : idle.length ? 'Fill with best fit' : 'No idle crew'}</button><button data-k="manual" data-do="manual" aria-expanded="${manual}">${manual ? 'Hide crew' : 'Choose crew'}</button><button data-k="close" data-do="dept" data-v="">Clear platform</button></div>
+    ${manual ? `${n ? `<h3>Stationed here</h3><ul class="crew">${crewHead}${pl.crew.map(id => crewRow(G.crewById(S, id), `<button data-k="u${id}" data-do="out" data-v="${id}">Recall</button>`)).join('')}</ul>` : ''}
+    <h3>In barracks</h3>${idle.length ? `<ul class="crew scrolls" data-s="idle">${crewHead}${idle.map(c => crewRow(c, `<button data-k="a${c.id}" data-do="in" data-v="${c.id}" ${n < cap ? '' : 'disabled'}>Send</button>`)).join('')}</ul>` : '<p class="muted">Everyone has a post. Recall someone from another platform to move them here.</p>'}` : ''}<h3>Change department</h3>`}
+    <div class="depts">${G.DEPTS.map((q, i) => `<button class="bd${i}" data-k="d${i}" data-do="dept" data-v="${i}" aria-pressed="${d === i}">${icon(i)}<b>${q.name}</b><span>${G.worth(i, G.whenFull(S, s, sel, i))} ${G.MAKES[i].unit}</span></button>`).join('')}</div>
+    ${d === null ? '' : '<p class="muted">Figures show what each would make here when full.</p>'}</div>`;
+}
+
 const PANELS = {
   ops() {
     const ready = S.sectors[0].solved, st = G.storyOp(S);
@@ -176,27 +202,21 @@ const PANELS = {
       <div class="acts"><button data-k="rest" data-do="rest">Rest for a day</button></div>
       ${S.log.length ? `<h3>Reports</h3><ul class="log">${S.log.slice(0, 6).map(l => `<li><span class="odds ${l.good ? '' : 'low'}">Day ${l.day}</span> ${esc(l.text)}</li>`).join('')}</ul>` : ''}`;
   },
-  plat() {
-    const s = S.sectors[view];
-    if (!s?.solved) return '<h2>Platform</h2><p>Platforms can be staffed once their sector is built.</p>';
-    const pl = s.plats[sel], cap = s.p.isl[sel][2], m = G.matching(s, sel), idle = G.idle(S), d = pl.dept;
-    if (d !== null) idle.sort((a, b) => b.apt[d] - a.apt[d]);
-    return `<h2>${d === null ? 'Empty platform' : G.DEPTS[d].name}</h2>
-      ${pl.out ? `<div class="alarm"><h3>Damaged</h3><p>Repairs take ${pl.out} more day${pl.out > 1 ? 's' : ''}. Until then this platform produces nothing.</p></div>` : ''}
-      <p>${d === null ? `Holds ${cap} crew. Choose what to build here.` : `${G.DEPTS[d].does} Output ${Math.round(G.output(S, s, sel))}, with ${pl.crew.length} of ${cap} crew.`}</p>
-      <div class="depts">${G.DEPTS.map((q, i) => `<button class="bd${i}" data-k="d${i}" data-do="dept" data-v="${i}" aria-pressed="${d === i}">${icon(i)}${q.name}</button>`).join('')}</div>
-      ${d === null ? '' : `<p class="muted">${m ? `${m} bridge${m > 1 ? 's' : ''} to matching platforms: +${Math.round(m * G.linkRate(S) * 100)}% output.` : `Make a neighbouring platform ${G.DEPTS[d].name} too and each bridge between them adds ${Math.round(G.linkRate(S) * 100)}% output to both.`}</p>
-      <div class="acts"><button class="go" data-k="fill" data-do="fill" ${idle.length && pl.crew.length < cap ? '' : 'disabled'}>Fill with best fit</button><button data-k="close" data-do="dept" data-v="">Clear platform</button></div>
-      ${pl.crew.length ? `<h3>Stationed here</h3><ul class="crew">${crewHead}${pl.crew.map(id => crewRow(G.crewById(S, id), `<button data-k="u${id}" data-do="out" data-v="${id}">Recall</button>`)).join('')}</ul>` : ''}
-      <h3>In barracks</h3>${idle.length ? `<ul class="crew scrolls">${crewHead}${idle.map(c => crewRow(c, `<button data-k="a${c.id}" data-do="in" data-v="${c.id}" ${pl.crew.length < cap ? '' : 'disabled'}>Send</button>`)).join('')}</ul>` : '<p class="muted">Everyone has a post.</p>'}`}`;
+  base() {
+    const t = G.totals(S), max = Math.max(10, ...t.out);
+    return `<h2>Platforms</h2><p class="muted">Everything your whole base makes right now. You also get a basic ${G.RULES.baseFunds} funds a day. Wounds take ${t.heal} day${t.heal > 1 ? 's' : ''} to heal.</p>
+      <div class="bars">${G.DEPTS.map((d, i) => `<div><span>${d.name}</span><i class="bd${i}" style="width:${Math.max(1, t.out[i] / max * 100)}%"></i><span>${makes(i, t.out[i])}</span></div>`).join('')}</div>
+      ${S.sectors.map((s, k) => `<h3>${G.SECTORS[k].name}</h3>${s.solved ? `<div class="plats">${s.plats.map((pl, i) => {
+        const d = pl.dept, cap = s.p.isl[i][2];
+        return `<button data-k="p${k}-${i}" data-do="show" data-v="${k}-${i}">${d === null ? '<span class="blank"></span>' : icon(d)}<span><b>${d === null ? 'No department' : G.DEPTS[d].name}</b><br>${pl.crew.length} of ${cap} crew</span><span>${d === null ? 'Makes nothing' : `<b>${pl.out ? 'Damaged' : makes(d, G.output(S, s, i))}</b><br>${pl.crew.length < cap || pl.out ? `about ${G.worth(d, G.whenFull(S, s, i))} when full` : 'Full'}`}</span></button>`;
+      }).join('')}</div>` : '<p class="muted">Solve this sector’s puzzle to use its platforms.</p>'}`).join('')}`;
   },
   crew() {
-    const t = G.totals(S), max = Math.max(10, ...t.out), posts = {};
+    const posts = {}, hurt = S.crew.filter(c => c.hurt).length, room = G.beds(S) + G.barracks(S) - S.crew.length;
     G.platforms(S).forEach(q => q.pl.crew.forEach(id => { posts[id] = q.pl.dept; }));
-    return `<h2>Crew</h2><div class="bars">${G.DEPTS.map((d, i) => `<div><span>${d.name}</span><i class="bd${i}" style="width:${Math.max(1, t.out[i] / max * 100)}%"></i><span>${t.out[i]}</span></div>`).join('')}</div>
-      <p class="muted">Each day: ${t.income} funds, ${t.out[2]} research and ${3 + t.scouts} side operations to choose from. Wounds take ${t.heal} day${t.heal > 1 ? 's' : ''} to heal.</p>
+    return `<h2>Crew</h2><p>You have ${S.crew.length} crew${hurt ? `, ${hurt} of them wounded` : ''}, and room for ${room} more. Recruits come from solving operations.</p>
       <div class="acts"><button class="go" data-k="auto" data-do="auto" ${G.platforms(S).some(q => q.pl.dept !== null) ? '' : 'disabled'}>Reassign everyone for best fit</button></div>${postButton()}
-      <ul class="crew scrolls">${crewHead}${S.crew.map(c => crewRow(c, `<span class="muted">${posts[c.id] === undefined ? 'Idle' : G.DEPTS[posts[c.id]].name}</span>`)).join('')}</ul>
+      <ul class="crew scrolls" data-s="all">${crewHead}${S.crew.map(c => crewRow(c, `<span class="muted">${posts[c.id] === undefined ? 'Idle' : G.DEPTS[posts[c.id]].name}</span>`)).join('')}</ul>
       <div class="acts">${confirmNew ? '<button class="go" data-k="new2" data-do="new2">Erase this base</button><button data-k="keep" data-do="keep">Keep playing</button>' : '<button data-k="new" data-do="new">Start a new campaign</button>'}</div>
       <p class="muted">Your game is saved in this browser only.</p>`;
   },
@@ -219,7 +239,7 @@ const briefing = m => m.raid ? raidBrief(m) : `<h2>${m.op.name}</h2>${m.op.text 
   <p class="muted">Each mistake in a successful operation wounds one of the Strike crew. You can close the game and come back to this.</p>`;
 
 function render() {
-  const key = document.activeElement?.dataset?.k, list = document.querySelector('.scrolls'), top = list?.scrollTop, was = $('panel').dataset.tab;
+  const key = document.activeElement?.dataset?.k, tops = [...document.querySelectorAll('.scrolls')].map(q => [q.dataset.s, q.scrollTop]);
   const t = G.totals(S), s = S.sectors[view];
   $('stats').innerHTML = [['Day', S.day], ['Funds', S.funds], ['Power', t.power], ['Crew', `${S.crew.length}/${G.beds(S) + G.barracks(S)}`]].map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
   const g = goal();
@@ -241,17 +261,21 @@ function render() {
   $('tools').innerHTML = r ? '' : m ? `${say}<button class="go" data-k="build" data-do="build" ${n ? '' : 'disabled'}>${n ? `Build ${n} bridge${n > 1 ? 's' : ''}` : 'Plan some bridges'}</button><button data-k="undo" data-do="undo" ${undo.length ? '' : 'disabled'}>Undo</button><button data-k="clear" data-do="clear" ${n ? '' : 'disabled'}>Clear plan</button>${confirmQuit ? '<button data-k="quit2" data-do="quit2">Yes, fail it</button><button data-k="stay" data-do="stay">Keep going</button>' : '<button data-k="quit" data-do="quit">Abandon</button>'}`
     : !s ? say : s.solved ? `${say}<h2>${G.SECTORS[view].name}</h2>`
     : `${say}<button data-k="undo" data-do="undo" ${undo.length ? '' : 'disabled'}>Undo</button><button data-k="clear" data-do="clear" ${s.vals.some(v => v) ? '' : 'disabled'}>Clear</button>`;
-  $('tabs').innerHTML = m || r ? '' : [['ops', 'Operations'], ['plat', 'Platform'], ['crew', 'Crew'], ['lab', 'Lab']].map(([id, n]) => `<button data-k="tab${id}" data-do="tab" data-v="${id}" aria-pressed="${tab === id}">${n}</button>`).join('');
+  $('card').innerHTML = !m && !r && s?.solved ? platCard() : '';
+  $('tabs').innerHTML = m || r ? '' : [['ops', 'Operations'], ['base', 'Platforms'], ['crew', 'Crew'], ['lab', 'Lab']].map(([id, n]) => `<button data-k="tab${id}" data-do="tab" data-v="${id}" aria-pressed="${tab === id}">${n}</button>`).join('');
   $('panel').innerHTML = r ? summary(r) : m ? briefing(m) : PANELS[tab]();
   $('panel').dataset.tab = r ? 'report' : m ? 'mission' : tab;
-  if (top && was === tab) { const l = document.querySelector('.scrolls'); if (l) l.scrollTop = top; }
+  for (const [id, y] of tops) { const l = document.querySelector(`[data-s="${id}"]`); if (l) l.scrollTop = y; }
   if (key) document.querySelector(`[data-k="${key}"]`)?.focus({ preventScroll: true });
 }
 const update = () => {
   save(); render();
-  if (jump) $(jump).scrollIntoView({ block: 'start' });
-  jump = '';
+  leap();
 };
+function leap() {
+  if (jump) $(jump).scrollIntoView({ block: jump === 'card' ? 'nearest' : 'start' });
+  jump = '';
+}
 
 function setBridge(e, v) {
   const s = S.sectors[view];
@@ -265,7 +289,7 @@ function setBridge(e, v) {
 function settle() {
   const s = S.sectors[view], st = G.checkSector(S, view);
   if (st.solved) {
-    undo = []; sel = s.p.isl.reduce((b, q, i, a) => q[2] > a[b][2] ? i : b, 0); tab = 'plat';
+    undo = []; sel = s.p.isl.reduce((b, q, i, a) => q[2] > a[b][2] ? i : b, 0);
     msg = `${G.SECTORS[view].name} is built, with room for ${s.p.isl.reduce((n, q) => n + q[2], 0)} crew.`;
   } else if (st.counts) msg = 'Every number is met, but the base is in separate pieces. All platforms must connect.';
   update();
@@ -279,7 +303,7 @@ function cycle(e) {
 }
 
 const ACT = {
-  sector: v => { view = +v; sel = 0; undo = []; msg = ''; },
+  sector: v => { view = +v; sel = null; undo = []; msg = ''; },
   tab: v => { tab = v; confirmNew = false; },
   open: () => { if (G.openSector(S)) { undo = []; msg = ''; } },
   undo: () => {
@@ -314,8 +338,11 @@ const ACT = {
   goOps: () => { tab = 'ops'; msg = ''; jump = 'side'; },
   goPlat: () => {
     const q = G.platforms(S).filter(w => w.pl.dept === null).sort((a, b) => b.cap - a.cap)[0] || G.platforms(S).sort((a, b) => b.cap - a.cap)[0];
-    view = q.k; sel = q.i; tab = 'plat'; msg = ''; jump = 'side';
+    view = q.k; sel = q.i; msg = ''; jump = 'card';
   },
+  show: v => { [view, sel] = v.split('-').map(Number); undo = []; msg = ''; jump = 'field'; },
+  shut: () => { sel = null; },
+  manual: () => { manual = !manual; },
   strike: () => { const r = G.reinforce(S); if (r) msg = `${r.moves.length} crew moved to Strike. Your power is now ${r.power}.`; },
   heal: () => { G.restUntilHealed(S); msg = G.raidDue(S) ? 'An attack cut your rest short.' : 'Strike is back at full strength.'; },
   dept: v => { G.setDept(S, view, sel, v === '' ? null : +v); msg = ''; },
@@ -326,7 +353,7 @@ const ACT = {
   tech: v => G.research(S, v),
   new: () => { confirmNew = true; },
   keep: () => { confirmNew = false; },
-  new2: () => { S = G.newGame(); view = sel = 0; tab = 'ops'; undo = []; msg = ''; confirmNew = false; },
+  new2: () => { S = G.newGame(); view = 0; sel = null; tab = 'ops'; undo = []; msg = ''; confirmNew = false; },
 };
 
 document.addEventListener('click', ev => {
@@ -337,7 +364,7 @@ document.addEventListener('click', ev => {
 function activate(t) {
   const e = t.closest?.('[data-e]'), i = t.closest?.('[data-i]');
   if (e) cycle(+e.dataset.e);
-  else if (i && current()?.solved) { sel = +i.dataset.i; tab = 'plat'; render(); }
+  else if (i && current()?.solved) { sel = +i.dataset.i; jump = 'card'; render(); leap(); }
 }
 document.addEventListener('keydown', ev => {
   if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.closest?.('#board svg')) { ev.preventDefault(); activate(ev.target); }

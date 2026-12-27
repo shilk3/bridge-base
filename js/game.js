@@ -10,17 +10,21 @@ export const DEPTS = [
 ];
 // Numbers shared by the rules and handbook.html.
 export const RULES = {
-  startFunds: 150, startCrew: 6,
+  startFunds: 150, startCrew: 6, volunteers: 1,
   link: 0.15, trussLink: 0.25, barracks: 8, bunks: 16,
   baseFunds: 40, fundsPer: 5, scoutPer: 25, maxScouts: 3, healDays: 4, healPer: 10,
   evenOdds: 0.7, slope: 0.8, minOdds: 0.05, maxOdds: 0.97, hurtOnWin: 0.2,
-  minPower: 0.75, spareAt: [1, 1.5], simShare: 0.5, choices: 80,
+  minPower: 0.75, easiest: 0.2, spareAt: [1, 1.5], simShare: 0.5, choices: 80,
   raidFrom: 2, raidEvery: [4, 6], warn: 1, warnPer: 30, maxExtraWarn: 2,
   raidDiff: 0.7, raidMoves: 1, raidSteps: [0.75, 1, 1.5], raidOut: 3,
   suits: 8, hover: 35, sideMin: 0.45, sideMax: 0.95,
 };
 export const oddsFor = (power, diff) => clamp(RULES.evenOdds + (power / diff - 1) * RULES.slope, RULES.minOdds, RULES.maxOdds);
-export const storyReward = n => ({ reward: 3 + n * 2, cash: 150 + n * 150 });
+export const storyReward = n => ({ reward: 5 + n * 3, cash: 150 + n * 150 });
+// Side operation pay after n story wins; f is how hard the job is, from sideMin to sideMax.
+export const sideReward = (kind, n, f) => kind === 'funds' ? Math.round((110 + 95 * n) * (0.6 + f) / 10) * 10
+  : kind === 'crew' ? 4 + n * 2 + (f > 0.7 ? 1 : 0)
+  : Math.round((14 + 14 * n) * (0.6 + f));
 
 export const GRADES = ' EDCBAS';
 
@@ -37,11 +41,11 @@ export const SECTORS = [
 export const STORY = [
   { name: 'Cut the tow line', diff: 16, text: 'The Corrigan Line is dragging a seized rig past the shoal. Free it and its crew.' },
   { name: 'Borrow a lighthouse', diff: 34, text: 'Corrigan patrols steer by one light. Hold it for a night and send them the long way round.' },
-  { name: 'The quiet harbour', diff: 68, text: 'Dock workers want out of their contracts. Slip in without lights and bring them home.' },
-  { name: 'Sink the ledger', diff: 118, text: 'Every debt in the strait is written in one floating office. Make it stop floating.' },
-  { name: 'Hold the Narrows', diff: 185, text: 'Corrigan is sending a convoy straight through your new bridges. Turn it around.' },
-  { name: 'Eye of the storm', diff: 270, text: 'Their flagship is hiding in bad weather. So can you.' },
-  { name: 'Open water', diff: 380, text: 'One last blockade stands across the strait. Break it, and the sea belongs to nobody again.' },
+  { name: 'The quiet harbour', diff: 80, text: 'Dock workers want out of their contracts. Slip in without lights and bring them home.' },
+  { name: 'Sink the ledger', diff: 150, text: 'Every debt in the strait is written in one floating office. Make it stop floating.' },
+  { name: 'Hold the Narrows', diff: 250, text: 'Corrigan is sending a convoy straight through your new bridges. Turn it around.' },
+  { name: 'Eye of the storm', diff: 380, text: 'Their flagship is hiding in bad weather. So can you.' },
+  { name: 'Open water', diff: 540, text: 'One last blockade stands across the strait. Break it, and the sea belongs to nobody again.' },
 ];
 
 export const TECH = [
@@ -174,8 +178,7 @@ export const idle = S => {
 };
 
 // Bridges that lead to a platform of the same department. Double bridges count twice.
-export function matching(s, i) {
-  const d = s.plats[i].dept;
+export function matching(s, i, d = s.plats[i].dept) {
   return d === null ? 0 : s.p.edges.reduce((n, [a, b], e) => {
     const j = a === i ? b : b === i ? a : -1;
     return j >= 0 && s.plats[j].dept === d ? n + s.vals[e] : n;
@@ -188,6 +191,22 @@ export function output(S, s, i) {
   if (pl.dept === null || pl.out) return 0;
   const raw = pl.crew.reduce((n, id) => { const c = crewById(S, id); return n + (c && !c.hurt ? c.apt[pl.dept] : 0); }, 0);
   return raw * (1 + linkRate(S) * matching(s, i));
+}
+
+// What an amount of output is worth in each department, and the words for it.
+export const MAKES = [
+  { per: 1, unit: 'power' }, { per: 0.5, unit: 'power' }, { per: 1, unit: 'research', daily: true },
+  { per: RULES.fundsPer, unit: 'funds', daily: true }, { per: 1, unit: 'healing' },
+];
+export const worth = (d, out) => Math.round(out * MAKES[d].per);
+
+// What a platform would make with every bed full and nobody wounded, as department d.
+// Empty beds are filled with the best idle crew, then with people of average skill.
+export function whenFull(S, s, i, d = s.plats[i].dept) {
+  const beds = s.p.isl[i][2], here = s.plats[i].crew.map(id => crewById(S, id).apt[d]);
+  const spare = idle(S).map(c => c.apt[d]).sort((a, b) => b - a), mean = S.crew.reduce((n, c) => n + c.apt[d], 0) / S.crew.length;
+  while (here.length < beds) here.push(spare.length ? spare.shift() : mean);
+  return here.reduce((a, b) => a + b, 0) * (1 + linkRate(S) * matching(s, i, d));
 }
 
 export function totals(S) {
@@ -296,13 +315,13 @@ export function rollOps(S) {
   const used = S.ops.map(o => o.name); // yesterday's jobs don't come straight back
   S.ops = kinds.map(kind => {
     const f = RULES.sideMin + Math.random() * (RULES.sideMax - RULES.sideMin);
-    const reward = kind === 'funds' ? Math.round((110 + 95 * n) * (0.6 + f) / 10) * 10
-      : kind === 'crew' ? 2 + n + (f > 0.7 ? 1 : 0)
-      : Math.round((14 + 14 * n) * (0.6 + f));
     const name = pick(SIDE[kind].filter(q => !used.includes(q)));
     used.push(name);
-    return { kind, name, diff: Math.round(base * f), reward, n: sideSize(n, f) };
+    return { kind, name, diff: Math.round(base * f), reward: sideReward(kind, n, f), n: sideSize(n, f) };
   });
+  // Never leave a working base with nothing it can launch: ease the recruiting job if need be.
+  const power = totals(S).power;
+  if (power && !canLaunchAny(S)) S.ops[1].diff = Math.max(Math.round(base * RULES.easiest), Math.min(S.ops[1].diff, Math.floor(power / RULES.minPower)));
 }
 
 export const storyOp = S => S.story < STORY.length && S.sectors[S.story]?.solved
@@ -345,7 +364,8 @@ export function finishOp(S, op, won, share = 1, hurtCount = 0) {
     r.cash = cash;
     if (cash) { S.funds += cash; gains.push(`${cash} funds`); }
     if (op.kind === 'rp') { r.rp = part(op.reward); S.rp += r.rp; gains.push(`${part(op.reward)} research`); }
-    const want = part(['crew', 'story', 'raid'].includes(op.kind) ? op.reward : 0) + extra;
+    const want = part(['crew', 'story', 'raid'].includes(op.kind) ? op.reward : 0) + extra
+      + (share === 1 && (op.kind === 'funds' || op.kind === 'rp') ? RULES.volunteers : 0);
     if (want) {
       r.recruits = addCrew(S, want).map(c => c.id);
       const got = r.recruits.length;

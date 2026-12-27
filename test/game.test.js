@@ -54,7 +54,10 @@ const mission = power => {
   for (const c of S.crew) c.apt[0] = 6;
   G.assign(S, 0, 0, S.crew[0].id);
   const op = { kind: 'funds', name: 'Test', reward: 100, n: 10, diff: G.totals(S).power / power };
-  return { S, op, started: G.startOp(S, op) };
+  let started = G.startOp(S, op);
+  // Some small boards use every gap. Deal again so there is always a wrong one to try.
+  while (started && wrongGap(S.mission) < 0) { S.mission = null; started = G.startOp(S, op); }
+  return { S, op, started };
 };
 const place = (S, e, n) => { for (let k = 0; k < n; k++) G.plan(S, e); return G.build(S); };
 // A gap where one bridge is legal but not in the solution.
@@ -89,9 +92,15 @@ test('a plan can cover the whole board and is built in one go', () => {
   assert.ok(G.build(S).won);
 });
 test('a mixed plan keeps the right bridges and counts each wrong gap', () => {
-  const { S } = mission(1.5), m = S.mission, bad = wrongGap(m);
-  G.plan(S, bad);
-  const good = m.p.sol.findIndex((v, e) => v && !m.p.edges[e].some(i => m.p.edges[bad].includes(i)) && !blocked(m.p, G.withPlan(m), e));
+  // Look for a board that has a wrong gap and a right one that don't touch or cross.
+  let S, m, bad, good = -1;
+  for (let t = 0; good < 0; t++) {
+    assert.ok(t < 50);
+    ({ S } = mission(1.5));
+    m = S.mission; bad = wrongGap(m);
+    G.plan(S, bad);
+    good = m.p.sol.findIndex((v, e) => v && !m.p.edges[e].some(i => m.p.edges[bad].includes(i)) && !blocked(m.p, G.withPlan(m), e));
+  }
   G.plan(S, good);
   assert.equal(G.build(S).misses, 1);
   assert.deepEqual([m.vals[bad], m.vals[good], m.misses, G.plannedCount(m)], [0, 1, 1, 0]);
@@ -238,6 +247,29 @@ test('losing an attack puts the platform out of action, then it recovers', () =>
   assert.equal(G.output(S, S.sectors[k], i), 0);
   for (let d = 0; d < G.RULES.raidOut; d++) G.endDay(S);
   assert.equal(pl.out, 0);
+});
+test('a full-platform estimate matches what filling it really gives', () => {
+  const S = built(), s = S.sectors[0], i = s.p.isl.findIndex(q => q[2] >= 2);
+  G.setDept(S, 0, i, 3);
+  assert.equal(G.output(S, s, i), 0);
+  const guess = G.whenFull(S, s, i);
+  const best = G.idle(S).sort((a, b) => b.apt[3] - a.apt[3]).slice(0, s.p.isl[i][2]);
+  best.forEach(c => G.assign(S, 0, i, c.id));
+  assert.equal(G.output(S, s, i), guess);
+  assert.equal(G.worth(3, guess), guess * 5);
+});
+test('solving a side job brings a volunteer, simulating it does not', () => {
+  const S = built(), op = { kind: 'funds', name: 'Test', reward: 100, diff: 1 };
+  assert.equal(G.finishOp(S, op, true).recruits.length, 1);
+  assert.equal(G.finishOp(S, op, true, 0.5).recruits.length, 0);
+});
+test('a weak base always has something to launch', () => {
+  const S = built();
+  G.setDept(S, 0, 0, 0);
+  S.crew[0].apt[0] = 6;
+  G.assign(S, 0, 0, S.crew[0].id);
+  S.story = 1;
+  for (let k = 0; k < 100; k++) { G.endDay(S); assert.ok(G.canLaunchAny(S)); }
 });
 test('operations below the minimum power cannot be launched', () => assert.equal(mission(0.7).started, false));
 test('simulating pays part of the reward, and never works on the story', () => {
