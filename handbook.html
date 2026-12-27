@@ -61,13 +61,24 @@ input{width:100%;height:44px;accent-color:#f0602b}:focus-visible{outline:3px sol
   <p>Sector puzzles are free to experiment with. Operation puzzles are not: see <a href="#operations">Operations</a>. There are no hints anywhere.</p>
 </section>
 
+<section>
+  <h2>Four screens</h2>
+  <ul>
+    <li><b>Campaign</b> opens first. It shows your current goal, opens new sectors, and is where you launch operations and defend against attacks.</li>
+    <li><b>Base</b> has the sea chart. Solve sector puzzles here, tap platforms to staff them, and see what everything makes.</li>
+    <li><b>Crew</b> lists everyone, with their grades and posts.</li>
+    <li><b>Lab</b> has the upgrades you can buy with research.</li>
+  </ul>
+  <p>The usual loop is to earn crew and funds in Campaign, put them to work in Base, then go back to Campaign stronger. On a computer, the sea chart stays beside every screen.</p>
+</section>
+
 <section class="tint" id="base">
   <h2>The solution is your base</h2>
   <p>A platform’s number is also how many crew it holds. Tap a finished platform on the sea chart and its details open underneath, where you choose its department. You can change it at any time for free, and the crew stay where they are.</p>
   <div class="depts" id="depts"></div>
   <h3>Seeing what a platform makes</h3>
   <p>The figure under each platform is what it makes right now: power for Strike and Intel, research a day for Lab, funds a day for Supply, and healing for Medical. Its details compare empty, now and full. An empty platform makes nothing, and every extra crew member adds their own grade, so there is no bonus for filling one completely. The figure for full is an estimate that fills the empty beds with your best idle crew, then with people of average skill.</p>
-  <p>The Platforms tab adds everything up across your whole base and lists every platform in every sector. The tabs always cover the whole base. Details of a single platform are always under the sea chart.</p>
+  <p>Further down the Base screen, everything is added up across your whole base, with a list of every platform in every sector. Tap one to go to it.</p>
   <h3>Bridges boost matching neighbours</h3>
   <p id="links"></p>
 </section>
@@ -90,7 +101,7 @@ input{width:100%;height:44px;accent-color:#f0602b}:focus-visible{outline:3px sol
   <h2>One operation a day</h2>
   <p>Each day offers at least three new side operations: one for funds, one for recruits and one for research. Intel and Spotter planes add more. A story operation joins them once your newest sector is built. Launching any of them, or resting, ends the day and collects your base’s income. If your power is low, the recruiting job is made easy enough for you to launch.</p>
   <p><b>Story operations</b> are won once and move the campaign forward. <b>Side operations</b> are optional jobs that build up your base, and a new set replaces them every day whether you do one or not.</p>
-  <p>After each operation, a report shows what you gained, who was wounded, how your base changed and what to do next. The bar at the top of the game always shows your next step, usually with a button that takes you there.</p>
+  <p>After each operation, a report shows what you gained, who was wounded, how your base changed and what to do next. The bar at the top of the game always shows your next step, usually with a button that does it or takes you there.</p>
   <h3>Every launch is a puzzle</h3>
   <p>Launching gives you a new Bridges puzzle to solve. Bridges you build here are final, and a wrong one is a mistake.</p>
   <ul>
@@ -142,7 +153,7 @@ input{width:100%;height:44px;accent-color:#f0602b}:focus-visible{outline:3px sol
   <table><thead><tr><th>Sector</th><th class="n">Platforms</th><th class="n">Cost in funds</th></tr></thead><tbody id="sectors"></tbody></table>
   <table><thead><tr><th>Story operation</th><th class="n">Difficulty</th><th>Reward</th></tr></thead><tbody id="story"></tbody></table>
   <h3>Saving</h3>
-  <p>The game saves after every move, in the browser you play in. A Home Screen version on iPhone keeps a separate save from Safari. To start over, open the Crew tab in the game and choose Start a new campaign at the bottom. This creates new puzzles and erases the old base.</p>
+  <p>The game saves after every move, in the browser you play in. A Home Screen version on iPhone keeps a separate save from Safari. To start over, open the Crew tab in the game and choose New game at the bottom. This creates new puzzles and erases the old base.</p>
 </section>
 
 <script type="module">
@@ -162,7 +173,7 @@ $('depts').innerHTML = DEPTS.map((d, i) => `<div>${icon(i)}<p><b>${d.name}.</b> 
 $('links').textContent = `When a bridge joins two platforms of the same department, both gain ${pc(R.link)} output. A double bridge counts twice, so a pair joined by one gains ${pc(R.link * 2)} each. Bonuses add up across all of a platform’s bridges, and Steel trusses raise each one to ${pc(R.trussLink)}.`;
 $('finding').textContent = `Recruiting operations bring the most people, from ${sideReward('crew', 0, 0)} to ${sideReward('crew', 6, 1)} at a time. Story operations bring ${storyReward(0).reward} to ${storyReward(6).reward}. Solving any other side operation brings ${R.volunteers} volunteer too, but simulating it does not. Repelling attacks also brings a few.`;
 $('room').textContent = `Your crew limit is every bed on your finished platforms plus ${R.barracks} in the barracks. Recruits you have no room for are lost, so build new sectors before you fill up.`;
-$('wounds').innerHTML = `A failed operation wounds one to three Strike crew, more later in the campaign. If you succeed after making mistakes, each mistake wounds one. A simulated success has a ${pc(R.hurtOnWin)} chance of wounding one. Wounded crew keep their bed but produce nothing for up to ${R.healDays} days. Medical shortens that, to 1 day at best. Nobody dies. If wounds leave you without enough power to launch, send other crew to Strike or use the Rest button in Operations until they recover. If Strike has empty beds, Operations also offers a <b>Move crew to Strike</b> button, which moves as few people as it can.`;
+$('wounds').innerHTML = `A failed operation wounds one to three Strike crew, more later in the campaign. If you succeed after making mistakes, each mistake wounds one. A simulated success has a ${pc(R.hurtOnWin)} chance of wounding one. Wounded crew keep their bed but produce nothing for up to ${R.healDays} days. Medical shortens that, to 1 day at best. Nobody dies. If wounds leave you without enough power to launch, send other crew to Strike or use the Rest button in Campaign until they recover. If Strike has empty beds, Campaign also offers a <b>Move crew to Strike</b> button, which moves as few people as it can.`;
 $('power').textContent = `Power is all your Strike output, half your Intel output, and any upgrades. Each operation has a difficulty to compare it with.`;
 rows('spare', [[`Under ${pc(R.minPower)}`, 'You cannot launch it'], [`${pc(R.minPower)} or more`, 'The first mistake fails it'], ...R.spareAt.map((v, i) => [`${pc(v)} or more`, `You survive ${i + 1} mistake${i ? 's' : ''}`])]);
 $('sizes').textContent = `Side operations have ${sideSize(0, R.sideMin)} to ${sideSize(0, R.sideMax)} platforms at the start and ${sideSize(6, R.sideMin)} to ${sideSize(6, R.sideMax)} by the last sector. Story operations grow from ${storySize(0)} to ${storySize(6)}. The game makes ${R.choices} puzzles each time and gives you the hardest.`;

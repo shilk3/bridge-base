@@ -104,7 +104,11 @@ function goal() {
   const m = S.mission, r = report();
   if (r) return { text: `Day ${r.day} report` };
   if (m?.raid) return { text: `Connect the blue platform to the red one. The enemy arrives in ${m.foe} move${m.foe > 1 ? 's' : ''}.` };
-  return m ? { text: `${m.op.name}: ${left(m)}` } : next();
+  if (m) return { text: `${m.op.name}: ${left(m)}` };
+  const step = next();
+  // The Campaign screen has its own buttons for these.
+  if (tab === 'ops' && ['defend', 'openNext', 'post', 'strike', 'heal', 'goOps'].includes(step.act)) step.label = '';
+  return step;
 }
 const soon = () => { const n = S.raid.day - S.day; return n === 1 ? 'tomorrow' : `in ${n} days`; };
 
@@ -114,18 +118,18 @@ function next() {
   if (S.won) return { text: 'The strait is open. You won the campaign, and your base is yours to keep running.' };
   if (G.raidDue(S)) return { text: `Your base is under attack at ${G.SECTORS[S.raid.k].name}. You have to defend it before anything else.`, label: 'Defend', act: 'defend' };
   const plats = G.platforms(S), say = (text, label, act, v = '') => ({ text: text + (G.raidSeen(S) ? ` An attack is expected ${soon()}.` : ''), label, act, v });
-  if (!s.solved) return say(`Build ${name}: give every platform as many bridges as its number, and join them all into one base.`, view === k ? '' : 'Go to the puzzle', 'goSector', k);
+  if (!s.solved) return say(`Build ${name}: give every platform as many bridges as its number, and join them all into one base.`, view === k && tab === 'base' ? '' : 'Go to the puzzle', 'goSector', k);
   if (!plats.some(q => q.pl.dept === 0 && q.pl.crew.length)) return say('Your platforms are ready. Select one, make it Strike, and send crew there. Its number is how many it holds.', 'Choose a department', 'goPlat');
   const open = G.canOpen(S), sector = G.SECTORS[k + 1], post = G.postable(S), spare = G.idle(S).length, power = G.totals(S).power;
-  if (open.ok) return say(`You can afford ${sector.name}. It brings more platforms and the next story operation.`, view === k + 1 ? '' : `Go to ${sector.name}`, 'goSector', k + 1);
+  if (open.ok) return say(`You can afford ${sector.name}. It brings more platforms and the next story operation.`, `Open ${sector.name}`, 'openNext');
   if (post) return say(`${post} crew ${post > 1 ? 'are' : 'is'} waiting in the barracks, doing nothing.`, 'Give them a post', 'post');
   if (spare && plats.some(q => q.pl.dept === null)) return say(`${spare} crew ${spare > 1 ? 'have' : 'has'} no post, and you have empty platforms. Give one a department.`, 'Choose a department', 'goPlat');
   const heal = G.strikeHeal(S), days = `${heal} day${heal > 1 ? 's' : ''}`, r = G.reinforcement(S);
   if (r?.enough || (r && !heal)) return say(`Your power is ${power}, and “${r.op.name}” needs ${r.need}. Strike has empty beds.`, `Move ${r.moves.length} crew to Strike`, 'strike');
   if (heal && !G.canLaunchAny(S)) return say('Your Strike crew are wounded or their platform is damaged, so you have too little power to launch.', `Rest for ${days}`, 'heal');
-  if (op) return G.canLaunch(S, op) ? say(`You are ready for the story operation “${op.name}”.`, 'Go to operations', 'goOps')
-    : say(`Next is “${op.name}”. Run side operations for recruits and raise your power from ${power} to at least ${Math.ceil(op.diff * G.RULES.minPower)}.`, 'Go to operations', 'goOps');
-  return say(`“${G.STORY[k].name}” is won. Now earn ${sector.cost - S.funds} more funds to open ${sector.name}. Side operations that pay funds are the quickest way.`, 'Go to operations', 'goOps');
+  if (op) return G.canLaunch(S, op) ? say(`You are ready for the story operation “${op.name}”.`, 'Go to Campaign', 'goOps')
+    : say(`Next is “${op.name}”. Run side operations for recruits and raise your power from ${power} to at least ${Math.ceil(op.diff * G.RULES.minPower)}.`, 'Go to Campaign', 'goOps');
+  return say(`“${G.STORY[k].name}” is won. Now earn ${sector.cost - S.funds} more funds to open ${sector.name}. Side operations that pay funds are the quickest way.`, 'Go to Campaign', 'goOps');
 }
 
 function crewRow(c, button) {
@@ -134,7 +138,7 @@ function crewRow(c, button) {
 }
 const crewHead = `<li aria-hidden="true"><span class="muted">Grades, E to S</span>${ART.map((_, d) => icon(d)).join('')}<span></span></li>`;
 
-const stepList = () => S.won ? '' : `<div class="steps"><h3>Sector ${S.sectors.length} of ${G.SECTORS.length}: ${G.SECTORS[S.sectors.length - 1].name}</h3><ol>${G.steps(S).map((q, i, a) => `<li class="${q.done ? 'ok' : a.findIndex(w => !w.done) === i ? 'now' : ''}">${q.text}${q.done ? ' <b>Done</b>' : ''}</li>`).join('')}</ol></div>`;
+const stepList = () => S.won ? '' : `<div class="steps"><h3>Sector ${S.sectors.length} of ${G.SECTORS.length}: ${G.SECTORS[S.sectors.length - 1].name}</h3><ol>${G.steps(S).map((q, i, a) => `<li class="${q.done ? 'ok' : a.findIndex(w => !w.done) === i ? 'now' : ''}">${q.text}${q.done ? ' <b>Done</b>' : ''}</li>`).join('')}</ol>${G.canOpen(S).ok ? `<div class="acts"><button class="go" data-k="next" data-do="openNext">Open ${G.SECTORS[S.sectors.length].name}</button></div>` : ''}</div>`;
 const postButton = () => { const n = G.postable(S); return n ? `<div class="acts"><button class="go" data-k="post" data-do="post">Give ${n} idle crew a post</button></div>` : ''; };
 
 function summary(r) {
@@ -154,7 +158,7 @@ function summary(r) {
     <table class="change"><tbody>${Object.keys(r.after).map(q => { const d = r.after[q] - r.before[q]; return `<tr><th>${q}</th><td>${r.before[q]}</td><td>${r.after[q]}</td><td class="${d < 0 ? 'down' : ''}">${d ? (d > 0 ? '+' : '−') + Math.abs(d) : 'Same'}</td></tr>`; }).join('')}</tbody></table>
     <p class="muted">Includes the day’s income of ${r.income} funds${r.study ? ` and ${r.study} research` : ''}.</p>
     <h3>What to do next</h3><p>${next().text}</p>${stepList()}
-    <div class="acts"><button class="go" data-k="home" data-do="home">${open.ok ? `Go to ${G.SECTORS[S.sectors.length].name}` : 'Return to base'}</button></div>`;
+    <div class="acts"><button ${open.ok ? "" : 'class="go"'} data-k="home" data-do="home">${open.ok ? 'Later' : 'Return to Campaign'}</button></div>`;
 }
 
 const makes = (d, out) => `${G.worth(d, out)} ${G.MAKES[d].unit}${G.MAKES[d].daily ? ' a day' : ''}`;
@@ -182,7 +186,7 @@ function platCard() {
 const PANELS = {
   ops() {
     const ready = S.sectors[0].solved, st = G.storyOp(S);
-    if (!ready) return '<h2>Operations</h2><p>Finish your first sector to give the crew somewhere to launch from.</p>';
+    if (!ready) return '<h2>Campaign</h2><p>Corrigan’s ships have closed the strait. Build a base, gather a crew and break the blockade, one sector at a time.</p>' + stepList();
     const reward = o => o.kind === 'funds' ? `${o.reward} funds` : o.kind === 'rp' ? `${o.reward} research` : o.kind === 'crew' ? `${o.reward} recruits` : `${o.reward} recruits and ${o.cash} funds`;
     const row = (o, id) => {
       const ok = G.canLaunch(S, o), n = G.spare(S, o);
@@ -193,7 +197,7 @@ const PANELS = {
     const full = G.beds(S) + G.barracks(S) - S.crew.length;
     if (G.raidDue(S)) { const o = G.raidOp(S), n = G.raidSpare(S, o); return `<h2>Under attack</h2><p><b>${o.name}.</b> You can’t launch anything else until you have dealt with this.</p><p>${o.n} platforms. Your power of ${G.totals(S).power} gives you ${n} spare move${n > 1 ? 's' : ''}${n <= G.RULES.raidSteps.length ? ` (${n + 1} with ${Math.ceil(o.diff * G.RULES.raidSteps[n - 1])} power)` : ''}. Winning earns ${o.cash} funds and ${o.reward} recruit${o.reward > 1 ? 's' : ''}.</p><p class="muted">You can still move crew first.</p><div class="acts"><button class="go" data-k="defend" data-do="defend">Defend</button></div>${postButton()}`; }
     const warn = G.raidSeen(S) ? `<div class="alarm"><h3>Attack expected ${soon()}</h3><p>The target is ${S.sectors[S.raid.k].plats[S.raid.i].dept === null ? 'an empty platform' : G.DEPTS[S.sectors[S.raid.k].plats[S.raid.i].dept].name} at ${G.SECTORS[S.raid.k].name}. ${G.totals(S).power < G.raidOp(S).diff ? `More power gives you more spare moves, up to ${Math.ceil(G.raidOp(S).diff * G.RULES.raidSteps.at(-1))}.` : 'Your power is good for the defence.'}</p></div>` : '';
-    return `<h2>Operations</h2>${warn}${stepList()}<p class="muted">Your power is ${G.totals(S).power}. ${full > 0 ? `You have room for ${full} more crew.` : 'You have no room for recruits.'}</p>
+    return `<h2>Campaign</h2>${warn}${stepList()}<p class="muted">Your power is ${G.totals(S).power}. ${full > 0 ? `You have room for ${full} more crew.` : 'You have no room for recruits.'}</p>
       ${postButton()}${r ? `<div class="acts"><button class="go" data-k="strike" data-do="strike">Move ${r.moves.length} crew to Strike</button></div><p class="muted">Strike has empty beds. This raises your power from ${G.totals(S).power} to ${r.power}, ${r.enough ? 'enough to launch' : `but you will still need ${r.need} for`} “${r.op.name}”.</p>` : ''}
       ${heal ? `<div class="acts"><button class="${G.canLaunchAny(S) ? '' : 'go'}" data-k="heal" data-do="heal">Rest ${heal} day${heal > 1 ? 's' : ''} until Strike recovers</button></div>` : ''}
       ${st ? `<h3>Story operation</h3><p class="muted">Win it once to move the campaign forward.</p><ul class="list">${row(st, 'story')}</ul>` : ''}
@@ -203,8 +207,12 @@ const PANELS = {
       ${S.log.length ? `<h3>Reports</h3><ul class="log">${S.log.slice(0, 6).map(l => `<li><span class="odds ${l.good ? '' : 'low'}">Day ${l.day}</span> ${esc(l.text)}</li>`).join('')}</ul>` : ''}`;
   },
   base() {
+    const s = S.sectors[view];
+    if (s && !s.solved) return `<h2>How to build ${G.SECTORS[view].name}</h2>
+      <ul><li>Give each platform as many bridges as its number.</li><li>Tap the gap between two platforms, or drag from one to the next. Go again for a double bridge, and again to remove it.</li><li>Bridges can’t cross, and every platform must join up into one base.</li></ul>
+      <p class="muted">Try things out freely. Mistakes cost nothing here.</p>`;
     const t = G.totals(S), max = Math.max(10, ...t.out);
-    return `<h2>Platforms</h2><p class="muted">Everything your whole base makes right now. You also get a basic ${G.RULES.baseFunds} funds a day. Wounds take ${t.heal} day${t.heal > 1 ? 's' : ''} to heal.</p>
+    return `<h2>Your whole base</h2><p class="muted">What every sector makes together right now. You also get a basic ${G.RULES.baseFunds} funds a day. Wounds take ${t.heal} day${t.heal > 1 ? 's' : ''} to heal.</p>
       <div class="bars">${G.DEPTS.map((d, i) => `<div><span>${d.name}</span><i class="bd${i}" style="width:${Math.max(1, t.out[i] / max * 100)}%"></i><span>${makes(i, t.out[i])}</span></div>`).join('')}</div>
       ${S.sectors.map((s, k) => `<h3>${G.SECTORS[k].name}</h3>${s.solved ? `<div class="plats">${s.plats.map((pl, i) => {
         const d = pl.dept, cap = s.p.isl[i][2];
@@ -217,7 +225,7 @@ const PANELS = {
     return `<h2>Crew</h2><p>You have ${S.crew.length} crew${hurt ? `, ${hurt} of them wounded` : ''}, and room for ${room} more. Recruits come from solving operations.</p>
       <div class="acts"><button class="go" data-k="auto" data-do="auto" ${G.platforms(S).some(q => q.pl.dept !== null) ? '' : 'disabled'}>Reassign everyone for best fit</button></div>${postButton()}
       <ul class="crew scrolls" data-s="all">${crewHead}${S.crew.map(c => crewRow(c, `<span class="muted">${posts[c.id] === undefined ? 'Idle' : G.DEPTS[posts[c.id]].name}</span>`)).join('')}</ul>
-      <div class="acts">${confirmNew ? '<button class="go" data-k="new2" data-do="new2">Erase this base</button><button data-k="keep" data-do="keep">Keep playing</button>' : '<button data-k="new" data-do="new">Start a new campaign</button>'}</div>
+      <div class="acts">${confirmNew ? '<button class="go" data-k="new2" data-do="new2">Erase this base and start again</button><button data-k="keep" data-do="keep">Keep playing</button>' : '<button data-k="new" data-do="new">New game</button>'}</div>
       <p class="muted">Your game is saved in this browser only.</p>`;
   },
   lab() {
@@ -251,18 +259,23 @@ function render() {
   const r = report();
   document.body.classList.toggle('away', !!(m || r));
   document.body.classList.toggle('report', !!r);
+  // On a phone the sea chart only shows on the Base screen and during a mission.
+  document.body.classList.toggle('chart', !!m || (tab === 'base' && !r));
   if (m) $('board').innerHTML = (m.raid ? track(m) : '') + drawBoard(m, m.op.n);
   else if (s) $('board').innerHTML = drawBoard(s, view);
   else {
     const c = G.SECTORS[view], o = G.canOpen(S);
     $('board').innerHTML = `<div class="contract"><h2>${c.name}</h2><p>${c.n} platforms on open water. Building rights cost ${c.cost} funds.</p>${o.ok ? '' : `<p>${o.why}</p>`}<button class="go" data-k="open" data-do="open" ${o.ok ? '' : 'disabled'}>Open sector</button></div>`;
   }
-  const say = msg ? `<p role="status">${esc(msg)}</p>` : '';
+  // Puzzle messages sit beside the board, everything else at the top of the screen.
+  const beside = m || (tab === 'base' && s && !s.solved);
+  $('note').textContent = beside || r ? '' : msg;
+  const say = msg && beside ? `<p role="status">${esc(msg)}</p>` : '';
   $('tools').innerHTML = r ? '' : m ? `${say}<button class="go" data-k="build" data-do="build" ${n ? '' : 'disabled'}>${n ? `Build ${n} bridge${n > 1 ? 's' : ''}` : 'Plan some bridges'}</button><button data-k="undo" data-do="undo" ${undo.length ? '' : 'disabled'}>Undo</button><button data-k="clear" data-do="clear" ${n ? '' : 'disabled'}>Clear plan</button>${confirmQuit ? '<button data-k="quit2" data-do="quit2">Yes, fail it</button><button data-k="stay" data-do="stay">Keep going</button>' : '<button data-k="quit" data-do="quit">Abandon</button>'}`
     : !s ? say : s.solved ? `${say}<h2>${G.SECTORS[view].name}</h2>`
     : `${say}<button data-k="undo" data-do="undo" ${undo.length ? '' : 'disabled'}>Undo</button><button data-k="clear" data-do="clear" ${s.vals.some(v => v) ? '' : 'disabled'}>Clear</button>`;
   $('card').innerHTML = !m && !r && s?.solved ? platCard() : '';
-  $('tabs').innerHTML = m || r ? '' : [['ops', 'Operations'], ['base', 'Platforms'], ['crew', 'Crew'], ['lab', 'Lab']].map(([id, n]) => `<button data-k="tab${id}" data-do="tab" data-v="${id}" aria-pressed="${tab === id}">${n}</button>`).join('');
+  $('tabs').innerHTML = m || r ? '' : [['ops', 'Campaign'], ['base', 'Base'], ['crew', 'Crew'], ['lab', 'Lab']].map(([id, n]) => `<button data-k="tab${id}" data-do="tab" data-v="${id}" aria-pressed="${tab === id}">${TABS[id]}${n}</button>`).join('');
   $('panel').innerHTML = r ? summary(r) : m ? briefing(m) : PANELS[tab]();
   $('panel').dataset.tab = r ? 'report' : m ? 'mission' : tab;
   for (const [id, y] of tops) { const l = document.querySelector(`[data-s="${id}"]`); if (l) l.scrollTop = y; }
@@ -277,10 +290,18 @@ function leap() {
   jump = '';
 }
 
+const TABS = {
+  ops: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 2v20M5 3h14l-4 5 4 5H5"/></svg>',
+  base: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h4l2 2v4L8 11H4L2 9V5zM16 13h4l2 2v4l-2 2h-4l-2-2v-4zM10 7h8v6"/></svg>',
+  crew: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="4.5"/><path d="M3 22c0-6 4-8 9-8s9 2 9 8"/></svg>',
+  lab: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 2h6M10 2v7L4 20q0 2 2 2h12q2 0 2-2L14 9V2M7 15h10"/></svg>',
+};
+const phone = matchMedia('(max-width:879px)');
+
 function setBridge(e, v) {
   const s = S.sectors[view];
   if (!s || s.solved) return;
-  msg = '';
+  msg = ''; tab = 'base';
   if (v > 0 && blocked(s.p, s.vals, e)) { msg = 'Another bridge is in the way.'; return render(); }
   undo.push([...s.vals]);
   s.vals[e] = v;
@@ -304,8 +325,13 @@ function cycle(e) {
 
 const ACT = {
   sector: v => { view = +v; sel = null; undo = []; msg = ''; },
-  tab: v => { tab = v; confirmNew = false; },
-  open: () => { if (G.openSector(S)) { undo = []; msg = ''; } },
+  tab: v => { tab = v; confirmNew = false; msg = ''; if (phone.matches) scrollTo(0, 0); },
+  open: () => { if (G.openSector(S)) { undo = []; msg = ''; tab = 'base'; } },
+  openNext: () => {
+    if (!G.openSector(S)) return;
+    S.mission = S.report = null;
+    ACT.goSector(S.sectors.length - 1);
+  },
   undo: () => {
     if (S.mission) { Object.assign(S.mission, undo.pop()); msg = ''; return; }
     if (undo.length) { S.sectors[view].vals = undo.pop(); msg = ''; }
@@ -329,18 +355,18 @@ const ACT = {
   home: () => {
     S.mission = S.report = null;
     undo = []; msg = ''; tab = 'ops';
-    view = G.canOpen(S).ok ? S.sectors.length : Math.min(S.sectors.length - 1, view);
+    view = Math.min(S.sectors.length - 1, view);
     scrollTo(0, 0);
   },
   rest: () => { G.endDay(S); msg = 'A quiet day. The crew rested and the stores filled up.'; },
   defend: () => { if (G.startRaid(S)) { msg = ''; undo = []; confirmQuit = false; scrollTo(0, 0); } },
-  goSector: v => { ACT.sector(v); jump = 'field'; },
-  goOps: () => { tab = 'ops'; msg = ''; jump = 'side'; },
+  goSector: v => { ACT.sector(v); tab = 'base'; jump = 'field'; },
+  goOps: () => ACT.tab('ops'),
   goPlat: () => {
     const q = G.platforms(S).filter(w => w.pl.dept === null).sort((a, b) => b.cap - a.cap)[0] || G.platforms(S).sort((a, b) => b.cap - a.cap)[0];
-    view = q.k; sel = q.i; msg = ''; jump = 'card';
+    view = q.k; sel = q.i; tab = 'base'; msg = ''; jump = 'card';
   },
-  show: v => { [view, sel] = v.split('-').map(Number); undo = []; msg = ''; jump = 'field'; },
+  show: v => { [view, sel] = v.split('-').map(Number); undo = []; msg = ''; tab = 'base'; jump = 'field'; },
   shut: () => { sel = null; },
   manual: () => { manual = !manual; },
   strike: () => { const r = G.reinforce(S); if (r) msg = `${r.moves.length} crew moved to Strike. Your power is now ${r.power}.`; },
@@ -353,7 +379,7 @@ const ACT = {
   tech: v => G.research(S, v),
   new: () => { confirmNew = true; },
   keep: () => { confirmNew = false; },
-  new2: () => { S = G.newGame(); view = 0; sel = null; tab = 'ops'; undo = []; msg = ''; confirmNew = false; },
+  new2: () => { S = G.newGame(); view = 0; sel = null; tab = 'ops'; undo = []; msg = ''; confirmNew = false; scrollTo(0, 0); },
 };
 
 document.addEventListener('click', ev => {

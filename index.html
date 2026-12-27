@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>Bridge Base</title>
 <meta name="claude:search" content="A single-player browser game that mixes Bridges (Hashiwokakero) logic puzzles with military-style sea base building. The player links numbered platforms with bridges, then staffs each platform with crew, runs operations and researches upgrades across seven sectors. Bright turquoise sea with orange platforms seen from above.">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#f0602b">
 <meta name="apple-mobile-web-app-title" content="Bridge Base">
 <link rel="icon" type="image/png" href="icons/favicon.png">
@@ -20,6 +20,7 @@
   <a href="handbook.html">Handbook</a>
 </header>
 <div id="goal"><p id="say" role="status"></p><div id="jump"></div></div>
+<p id="note" role="status"></p>
 <main>
   <section id="field" aria-label="Sea chart">
     <nav id="sectors" aria-label="Sectors"></nav>
@@ -27,8 +28,8 @@
     <div id="tools"></div>
     <div id="card"></div>
   </section>
-  <section id="side" aria-label="Command">
-    <nav id="tabs"></nav>
+  <section id="side" aria-label="Current screen">
+    <nav id="tabs" aria-label="Screens"></nav>
     <div id="panel"></div>
   </section>
 </main>
