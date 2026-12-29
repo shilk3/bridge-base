@@ -90,7 +90,8 @@ function newName(names) {
   };
   const first = rarest(FIRST, 0), last = rarest(LAST, 1);
   let name;
-  for (let t = 0; t < 200; t++) { name = `${pick(first)} ${pick(last)}`; if (!names.includes(name)) break; }
+  // The least used words can all be paired already, so fall back to any words.
+  for (let t = 0; t < 400; t++) { name = t < 200 ? `${pick(first)} ${pick(last)}` : `${pick(FIRST)} ${pick(LAST)}`; if (!names.includes(name)) break; }
   return name;
 }
 
@@ -245,6 +246,30 @@ export function fill(S, k, i) {
 }
 // How suited someone is to a department, discounting people who are better used elsewhere.
 const fit = (c, d) => c.apt[d] * 2 - Math.max(...c.apt);
+
+export const postOf = (S, id) => platforms(S).find(q => q.pl.crew.includes(id)) || null;
+
+// Moves crew to a department, or to the barracks when d is null. Free beds fill first, best fit first.
+// When there are none, each newcomer swaps places with the weakest person there.
+// Returns who moved, who was swapped out and who had nowhere to go.
+export function transfer(S, ids, d) {
+  const done = { moved: [], swapped: [], stuck: [] };
+  const movers = ids.map(id => crewById(S, id)).filter(c => c && (d === null ? postOf(S, c.id) : postOf(S, c.id)?.pl.dept !== d));
+  if (d === null) { for (const c of movers) { unassign(S, c.id); done.moved.push(c.id); } return done; }
+  const there = platforms(S).filter(q => q.pl.dept === d), keep = new Set(ids);
+  const rate = q => (q.pl.out ? 0 : 100) + matching(q.s, q.i);
+  for (const c of movers.sort((a, b) => fit(b, d) - fit(a, d))) {
+    const from = postOf(S, c.id), free = there.filter(q => q.pl.crew.length < q.cap).sort((a, b) => rate(b) - rate(a))[0];
+    if (free) { assign(S, free.k, free.i, c.id); done.moved.push(c.id); continue; }
+    const weak = there.flatMap(q => q.pl.crew.filter(id => !keep.has(id)).map(id => ({ q, c: crewById(S, id) }))).sort((a, b) => a.c.apt[d] - b.c.apt[d])[0];
+    if (!weak) { done.stuck.push(c.id); continue; }
+    unassign(S, weak.c.id);
+    assign(S, weak.q.k, weak.q.i, c.id);
+    if (from) assign(S, from.k, from.i, weak.c.id);
+    done.moved.push(c.id); done.swapped.push(weak.c.id);
+  }
+  return done;
+}
 
 // When power is too low to launch, the fewest crew to move into empty Strike beds to fix it.
 // Returns null when that isn't the problem or wouldn't help.

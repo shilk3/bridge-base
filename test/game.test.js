@@ -321,3 +321,28 @@ test('an older crew full of Rusty Crabs gets distinct names once', () => {
 test('the campaign can be won', () => {
   for (let i = 0; i < 3; i++) assert.ok(play().S.won);
 });
+
+test('transferring crew fills free beds, then swaps places with the weakest', () => {
+  const S = G.newGame(5), s = S.sectors[0];
+  s.vals = [...s.p.sol]; G.checkSector(S, 0);
+  const caps = s.p.isl.map((q, i) => [q[2], i]).sort((a, b) => a[0] - b[0]), a = caps[0], b = caps.at(-1);
+  while (S.crew.length < a[0] + 3) S.crew.push(G.recruit(S));
+  assert.deepEqual(G.transfer(S, [S.crew[0].id], 0).stuck, [S.crew[0].id], 'no Strike platform yet');
+  G.setDept(S, 0, a[1], 0); G.setDept(S, 0, b[1], 2);
+  S.crew.forEach((c, i) => { c.apt[0] = i === 0 ? 1 : 3; });
+  const ids = S.crew.map(c => c.id), first = ids.slice(0, a[0]), next = ids[a[0]], last = ids[a[0] + 1];
+  assert.equal(G.transfer(S, first, 0).moved.length, a[0]);
+  assert.deepEqual(G.transfer(S, first, 0), { moved: [], swapped: [], stuck: [] }, 'already there');
+  G.transfer(S, [next], 2);
+  assert.deepEqual(G.transfer(S, [next], 0), { moved: [next], swapped: [ids[0]], stuck: [] });
+  assert.equal(G.postOf(S, next).pl.dept, 0);
+  assert.equal(G.postOf(S, ids[0]).pl.dept, 2, 'they trade places');
+  S.crew.find(c => c.id === next).apt[0] = 1;
+  G.transfer(S, [last], 0);
+  assert.equal(G.postOf(S, next), null, 'swapped with someone from the barracks');
+  const many = G.transfer(S, ids, 0);
+  assert.equal(S.sectors[0].plats[a[1]].crew.length, a[0], 'never overfilled');
+  assert.equal(many.stuck.length, ids.length - a[0]);
+  G.transfer(S, ids, null);
+  assert.equal(G.idle(S).length, S.crew.length);
+});

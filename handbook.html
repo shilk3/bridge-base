@@ -65,11 +65,11 @@ input{width:100%;height:44px;accent-color:#f0602b}:focus-visible{outline:3px sol
   <h2>Four screens</h2>
   <ul>
     <li><b>Campaign</b> opens first. It shows your current goal, opens new sectors, and is where you launch operations and defend against attacks.</li>
-    <li><b>Base</b> has the sea chart. Solve sector puzzles here, tap platforms to staff them, and see what everything makes.</li>
-    <li><b>Crew</b> lists everyone, with their grades and posts.</li>
+    <li><b>Base</b> has the sea chart. It starts with what your whole base makes, then the sectors. Choose a sector to see its sea chart and its platforms, or to solve its puzzle.</li>
+    <li><b>Crew</b> lists everyone, and is where you sort them and move them between departments.</li>
     <li><b>Lab</b> has the upgrades you can buy with research.</li>
   </ul>
-  <p>The usual loop is to earn crew and funds in Campaign, put them to work in Base, then go back to Campaign stronger. On a computer, the sea chart stays beside every screen.</p>
+  <p>The usual loop is to earn crew and funds in Campaign, put them to work in Base, then go back to Campaign stronger. On a computer, the sea chart stays beside every screen. The Menu button at the top has this handbook and New game.</p>
 </section>
 
 <section class="tint" id="base">
@@ -78,7 +78,8 @@ input{width:100%;height:44px;accent-color:#f0602b}:focus-visible{outline:3px sol
   <div class="depts" id="depts"></div>
   <h3>Seeing what a platform makes</h3>
   <p>The figure under each platform is what it makes right now: power for Strike and Intel, research a day for Lab, funds a day for Supply, and healing for Medical. Its details compare empty, now and full. An empty platform makes nothing, and every extra crew member adds their own grade, so there is no bonus for filling one completely. The figure for full is an estimate that fills the empty beds with your best idle crew, then with people of average skill.</p>
-  <p>Further down the Base screen, everything is added up across your whole base, with a list of every platform in every sector. Tap one to go to it.</p>
+  <p>The top of the Base screen adds everything up across all sectors. Tap a department there to see its crew. Below the sea chart is a list of the platforms in the sector you have chosen.</p>
+  <p>Boxes show how full each department and platform is, one box for each bed. Solid is crew at work, red is wounded and hollow is empty. The ring around a platform on the sea chart shows the same.</p>
   <h3>Bridges boost matching neighbours</h3>
   <p id="links"></p>
 </section>
@@ -92,6 +93,9 @@ input{width:100%;height:44px;accent-color:#f0602b}:focus-visible{outline:3px sol
     <li><b>Give idle crew a post</b> fills empty beds from the barracks without moving anyone else.</li>
     <li>Crew in the barracks produce nothing.</li>
   </ul>
+  <h3>Moving crew</h3>
+  <p>On the Crew screen, choose a department, Barracks or Wounded to list only those people. Tap a skill at the top of the list to sort by it, best first, and tap it again to go back. Then tap one or more people and choose where to send them.</p>
+  <p>They take free beds first. If the department is full, each newcomer swaps places with the weakest person there. Someone sent from the barracks sends that person back to the barracks. Wounded crew can be moved too, and keep healing.</p>
   <h3>Finding recruits</h3><p id="finding"></p>
   <h3>Room for recruits</h3><p id="room"></p>
   <h3>Wounds</h3><p id="wounds"></p>
@@ -153,7 +157,7 @@ input{width:100%;height:44px;accent-color:#f0602b}:focus-visible{outline:3px sol
   <table><thead><tr><th>Sector</th><th class="n">Platforms</th><th class="n">Cost in funds</th></tr></thead><tbody id="sectors"></tbody></table>
   <table><thead><tr><th>Story operation</th><th class="n">Difficulty</th><th>Reward</th></tr></thead><tbody id="story"></tbody></table>
   <h3>Saving</h3>
-  <p>The game saves after every move, in the browser you play in. A Home Screen version on iPhone keeps a separate save from Safari. To start over, open the Crew tab in the game and choose New game at the bottom. This creates new puzzles and erases the old base.</p>
+  <p>The game saves after every move, in the browser you play in. A Home Screen version on iPhone keeps a separate save from Safari. To start over, open Menu at the top of the game and choose New game. This creates new puzzles and erases the old base.</p>
 </section>
 
 <script type="module">

@@ -9,6 +9,7 @@ const KEY = 'bridge-base-1';
 const C = 100, mid = v => v * C + C / 2;
 
 let S, view = 0, tab = 'ops', sel = null, manual = false, msg = '', undo = [], confirmNew = false, confirmQuit = false, jump = '';
+let show = 'all', sortBy = null, picked = new Set(); // the Crew screen: who is listed, in what order, and who is selected
 
 const current = () => S.mission || S.sectors[view];
 
@@ -161,16 +162,37 @@ function summary(r) {
     <div class="acts"><button ${open.ok ? "" : 'class="go"'} data-k="home" data-do="home">${open.ok ? 'Later' : 'Return to Campaign'}</button></div>`;
 }
 
+// One box for each bed: solid for crew at work, red for wounded, hollow for empty.
+function boxes(ids, cap) {
+  const hurt = ids.filter(id => G.crewById(S, id).hurt).length;
+  return `<span class="boxes ${cap > 48 ? 'most' : cap > 24 ? 'many' : ''}" aria-hidden="true">${Array.from({ length: cap }, (_, q) => `<i class="${q < ids.length - hurt ? 'on' : q < ids.length ? 'hurt' : ''}"></i>`).join('')}</span>`;
+}
+const blank = '<span class="blank"></span>';
+
+// What all the sectors make together. Tapping a department lists its crew.
+function whole() {
+  const t = G.totals(S), all = G.platforms(S);
+  const row = (d, name, value) => {
+    const q = all.filter(w => w.pl.dept === d), ids = q.flatMap(w => w.pl.crew), cap = q.reduce((n, w) => n + w.cap, 0);
+    if (d === null && !q.length) return '';
+    const inner = `${d === null ? blank : icon(d)}<span><b>${name}</b> <small>${q.length ? `${ids.length} of ${cap} crew` : 'No platforms'}</small>${boxes(ids, cap)}</span><b>${value}</b>`;
+    return d === null ? `<div>${inner}</div>` : `<button data-k="w${d}" data-do="crewOf" data-v="${d}">${inner}</button>`;
+  };
+  return `<section class="whole"><h2>Whole base</h2><div class="plats">${G.DEPTS.map((d, i) => row(i, d.name, makes(i, t.out[i]))).join('')}${row(null, 'No department', 'Nothing')}</div>
+    <p class="muted">You also get ${G.RULES.baseFunds} funds a day. Wounds take ${t.heal} day${t.heal > 1 ? 's' : ''} to heal.</p></section>`;
+}
+
 const makes = (d, out) => `${G.worth(d, out)} ${G.MAKES[d].unit}${G.MAKES[d].daily ? ' a day' : ''}`;
 
 // Details of the platform selected on the sea chart. Sits under the chart, apart from the base-wide tabs.
 function platCard() {
   const s = S.sectors[view], pl = s.plats[sel];
-  if (!pl) return '<p class="tip">The number under each platform is what it makes right now. Tap a platform to see more or change it.</p>';
+  if (!pl) return '';
   const cap = s.p.isl[sel][2], m = G.matching(s, sel), idle = G.idle(S), d = pl.dept, n = pl.crew.length;
   const hurt = pl.crew.filter(id => G.crewById(S, id).hurt).length, gain = Math.round(G.linkRate(S) * 100);
   if (d !== null) idle.sort((a, b) => b.apt[d] - a.apt[d]);
-  return `<div class="card"><div class="top"><h2>${d === null ? 'Empty platform' : G.DEPTS[d].name}</h2><button data-k="shut" data-do="shut">Close</button></div>
+  return `<div class="card"><div class="split"><h2>${d === null ? 'Empty platform' : G.DEPTS[d].name}</h2><button data-k="shut" data-do="shut">Close</button></div>
+    ${boxes(pl.crew, cap)}
     ${pl.out ? `<div class="alarm"><h3>Damaged</h3><p>Repairs take ${pl.out} more day${pl.out > 1 ? 's' : ''}. Until then this platform makes nothing.</p></div>` : ''}
     ${d === null ? `<p>Room for ${cap} crew. Choose a department. The figures show what it would make here when full.</p>` : `<p>${G.DEPTS[d].does}</p>
     <div class="levels"><div><span>Empty</span><b>0</b></div><div class="now"><span>Now, ${n} of ${cap} crew</span><b>${makes(d, G.output(S, s, sel))}</b></div><div><span>Full, ${cap} crew</span><b>${n === cap && !hurt && !pl.out ? '' : 'about '}${makes(d, G.whenFull(S, s, sel))}</b></div></div>
@@ -211,22 +233,27 @@ const PANELS = {
     if (s && !s.solved) return `<h2>How to build ${G.SECTORS[view].name}</h2>
       <ul><li>Give each platform as many bridges as its number.</li><li>Tap the gap between two platforms, or drag from one to the next. Go again for a double bridge, and again to remove it.</li><li>Bridges can’t cross, and every platform must join up into one base.</li></ul>
       <p class="muted">Try things out freely. Mistakes cost nothing here.</p>`;
-    const t = G.totals(S), max = Math.max(10, ...t.out);
-    return `<h2>Your whole base</h2><p class="muted">What every sector makes together right now. You also get a basic ${G.RULES.baseFunds} funds a day. Wounds take ${t.heal} day${t.heal > 1 ? 's' : ''} to heal.</p>
-      <div class="bars">${G.DEPTS.map((d, i) => `<div><span>${d.name}</span><i class="bd${i}" style="width:${Math.max(1, t.out[i] / max * 100)}%"></i><span>${makes(i, t.out[i])}</span></div>`).join('')}</div>
-      ${S.sectors.map((s, k) => `<h3>${G.SECTORS[k].name}</h3>${s.solved ? `<div class="plats">${s.plats.map((pl, i) => {
+    return `${phone.matches ? '' : whole()}${s ? `<h2>${G.SECTORS[view].name} platforms</h2><p class="muted">Each box is a bed. Tap a platform to change its department or crew.</p>
+      <div class="plats">${s.plats.map((pl, i) => {
         const d = pl.dept, cap = s.p.isl[i][2];
-        return `<button data-k="p${k}-${i}" data-do="show" data-v="${k}-${i}">${d === null ? '<span class="blank"></span>' : icon(d)}<span><b>${d === null ? 'No department' : G.DEPTS[d].name}</b><br>${pl.crew.length} of ${cap} crew</span><span>${d === null ? 'Makes nothing' : `<b>${pl.out ? 'Damaged' : makes(d, G.output(S, s, i))}</b><br>${pl.crew.length < cap || pl.out ? `about ${G.worth(d, G.whenFull(S, s, i))} when full` : 'Full'}`}</span></button>`;
-      }).join('')}</div>` : '<p class="muted">Solve this sector’s puzzle to use its platforms.</p>'}`).join('')}`;
+        return `<button data-k="p${view}-${i}" data-do="show" data-v="${view}-${i}" aria-pressed="${sel === i}">${d === null ? blank : icon(d)}<span><b>${d === null ? 'No department' : G.DEPTS[d].name}</b> <small>${pl.crew.length} of ${cap} crew</small>${boxes(pl.crew, cap)}</span><span>${d === null ? 'Nothing' : `<b>${pl.out ? 'Damaged' : makes(d, G.output(S, s, i))}</b><br><small>${pl.crew.length < cap || pl.out ? `about ${G.worth(d, G.whenFull(S, s, i))} when full` : 'Full'}</small>`}</span></button>`;
+      }).join('')}</div>` : ''}`;
   },
   crew() {
-    const posts = {}, hurt = S.crew.filter(c => c.hurt).length, room = G.beds(S) + G.barracks(S) - S.crew.length;
-    G.platforms(S).forEach(q => q.pl.crew.forEach(id => { posts[id] = q.pl.dept; }));
-    return `<h2>Crew</h2><p>You have ${S.crew.length} crew${hurt ? `, ${hurt} of them wounded` : ''}, and room for ${room} more. Recruits come from solving operations.</p>
-      <div class="acts"><button class="go" data-k="auto" data-do="auto" ${G.platforms(S).some(q => q.pl.dept !== null) ? '' : 'disabled'}>Reassign everyone for best fit</button></div>${postButton()}
-      <ul class="crew scrolls" data-s="all">${crewHead}${S.crew.map(c => crewRow(c, `<span class="muted">${posts[c.id] === undefined ? 'Idle' : G.DEPTS[posts[c.id]].name}</span>`)).join('')}</ul>
-      <div class="acts">${confirmNew ? '<button class="go" data-k="new2" data-do="new2">Erase this base and start again</button><button data-k="keep" data-do="keep">Keep playing</button>' : '<button data-k="new" data-do="new">New game</button>'}</div>
-      <p class="muted">Your game is saved in this browser only.</p>`;
+    const posts = new Map(G.platforms(S).flatMap(q => q.pl.crew.map(id => [id, q.pl.dept])));
+    const room = G.beds(S) + G.barracks(S) - S.crew.length, all = G.platforms(S);
+    const inList = { all: () => true, idle: c => !posts.has(c.id), hurt: c => c.hurt }, is = v => inList[v] || (c => posts.get(c.id) === +v);
+    const views = [['all', 'All'], ...G.DEPTS.map((d, i) => [`${i}`, d.name]), ['idle', 'Barracks'], ['hurt', 'Wounded']];
+    const list = S.crew.filter(is(show));
+    if (sortBy !== null) list.sort((a, b) => b.apt[sortBy] - a.apt[sortBy]);
+    const beds = d => all.filter(q => q.pl.dept === d).reduce((n, q) => n + q.cap - q.pl.crew.length, 0);
+    return `<h2>Crew</h2><p>You have ${S.crew.length} crew, and room for ${room} more. Recruits come from solving operations.</p>
+      <div class="acts"><button data-k="auto" data-do="auto" ${all.some(q => q.pl.dept !== null) ? '' : 'disabled'}>Reassign everyone for best fit</button></div>${postButton()}
+      <h3 id="showing">Show</h3><div class="chips" role="group" aria-labelledby="showing">${views.map(([v, n]) => `<button data-k="f${v}" data-do="crewOf" data-v="${v}" aria-pressed="${show === v}">${n} <b>${S.crew.filter(is(v)).length}</b></button>`).join('')}</div>
+      <p class="muted">Tap a skill to sort by it. Tap people to select them, then choose where they go.</p>
+      <div class="staff"><div class="head"><button data-k="pickall" data-do="pickAll" ${list.length ? '' : 'disabled'}>${list.length && list.every(c => picked.has(c.id)) ? 'Select none' : 'Select all'}</button>${G.DEPTS.map((d, i) => `<button data-k="sort${i}" data-do="sort" data-v="${i}" aria-pressed="${sortBy === i}" aria-label="Sort by ${d.name}" title="Sort by ${d.name}">${icon(i)}<span aria-hidden="true">${sortBy === i ? '▼' : ''}</span></button>`).join('')}</div>
+      ${list.map(c => { const top = Math.max(...c.apt), d = posts.get(c.id); return `<button data-k="c${c.id}" data-do="pick" data-v="${c.id}" aria-pressed="${picked.has(c.id)}"><span><b>${esc(c.name)}</b><small>${d === undefined ? 'Barracks' : G.DEPTS[d].name}${c.hurt ? `, <em>wounded, ${c.hurt} day${c.hurt > 1 ? 's' : ''}</em>` : ''}</small></span>${c.apt.map((a, k) => `<i class="${a === top ? 'top' : ''} ${sortBy === k ? 'by' : ''}" title="${G.DEPTS[k].name}">${G.GRADES[a]}</i>`).join('')}</button>`; }).join('') || '<p>Nobody here.</p>'}</div>
+      ${picked.size ? `<div class="mover" role="group" aria-label="Move selected crew"><div class="split"><b>Move ${picked.size} crew to</b><button data-k="unpick" data-do="unpick">Cancel</button></div><div class="to">${G.DEPTS.map((d, i) => { const has = all.some(q => q.pl.dept === i), n = beds(i); return `<button class="bd${i}" data-k="to${i}" data-do="moveTo" data-v="${i}" ${has ? '' : 'disabled'}>${icon(i)}<b>${d.name}</b><span>${has ? n ? `${n} free` : 'Swap' : 'None'}</span></button>`; }).join('')}<button data-k="toidle" data-do="moveTo" data-v="">${blank}<b>Barracks</b><span>Rest</span></button></div></div>` : ''}`;
   },
   lab() {
     return `<h2>Lab</h2><p class="muted">You have ${S.rp} research. Lab crew add ${G.totals(S).out[2]} a day.</p>
@@ -260,6 +287,8 @@ function render() {
   document.body.classList.toggle('away', !!(m || r));
   document.body.classList.toggle('report', !!r);
   // On a phone the sea chart only shows on the Base screen and during a mission.
+  $('whole').innerHTML = phone.matches && !m && !r && tab === 'base' && S.sectors[0].solved && !(s && !s.solved) ? whole() : '';
+  $('sector').innerHTML = m || r || !s ? '' : `<h2>${G.SECTORS[view].name}</h2>${s.solved ? `<span>${s.plats.reduce((n, q) => n + q.crew.length, 0)} of ${s.p.isl.reduce((n, q) => n + q[2], 0)} crew</span>` : ''}`;
   document.body.classList.toggle('chart', !!m || (tab === 'base' && !r));
   if (m) $('board').innerHTML = (m.raid ? track(m) : '') + drawBoard(m, m.op.n);
   else if (s) $('board').innerHTML = drawBoard(s, view);
@@ -272,15 +301,20 @@ function render() {
   $('note').textContent = beside || r ? '' : msg;
   const say = msg && beside ? `<p role="status">${esc(msg)}</p>` : '';
   $('tools').innerHTML = r ? '' : m ? `${say}<button class="go" data-k="build" data-do="build" ${n ? '' : 'disabled'}>${n ? `Build ${n} bridge${n > 1 ? 's' : ''}` : 'Plan some bridges'}</button><button data-k="undo" data-do="undo" ${undo.length ? '' : 'disabled'}>Undo</button><button data-k="clear" data-do="clear" ${n ? '' : 'disabled'}>Clear plan</button>${confirmQuit ? '<button data-k="quit2" data-do="quit2">Yes, fail it</button><button data-k="stay" data-do="stay">Keep going</button>' : '<button data-k="quit" data-do="quit">Abandon</button>'}`
-    : !s ? say : s.solved ? `${say}<h2>${G.SECTORS[view].name}</h2>`
+    : !s || s.solved ? say
     : `${say}<button data-k="undo" data-do="undo" ${undo.length ? '' : 'disabled'}>Undo</button><button data-k="clear" data-do="clear" ${s.vals.some(v => v) ? '' : 'disabled'}>Clear</button>`;
   $('card').innerHTML = !m && !r && s?.solved ? platCard() : '';
   $('tabs').innerHTML = m || r ? '' : [['ops', 'Campaign'], ['base', 'Base'], ['crew', 'Crew'], ['lab', 'Lab']].map(([id, n]) => `<button data-k="tab${id}" data-do="tab" data-v="${id}" aria-pressed="${tab === id}">${TABS[id]}${n}</button>`).join('');
   $('panel').innerHTML = r ? summary(r) : m ? briefing(m) : PANELS[tab]();
+  $('menubox').innerHTML = menu();
   $('panel').dataset.tab = r ? 'report' : m ? 'mission' : tab;
   for (const [id, y] of tops) { const l = document.querySelector(`[data-s="${id}"]`); if (l) l.scrollTop = y; }
   if (key) document.querySelector(`[data-k="${key}"]`)?.focus({ preventScroll: true });
 }
+const menu = () => `<div class="split"><h2>Menu</h2><button data-k="unmenu" data-do="unmenu">Close</button></div>
+  <a class="button" href="handbook.html">Handbook</a>
+  ${confirmNew ? '<p><b>Start again from day 1?</b> This erases your base, crew and progress for good.</p><div class="acts"><button class="go" data-k="new2" data-do="new2">Erase and start again</button><button data-k="keep" data-do="keep">Keep playing</button></div>' : '<button data-k="new" data-do="new">New game</button>'}
+  <p class="muted">Your game saves after every move, in this browser only.</p>`;
 const update = () => {
   save(); render();
   leap();
@@ -297,6 +331,8 @@ const TABS = {
   lab: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 2h6M10 2v7L4 20q0 2 2 2h12q2 0 2-2L14 9V2M7 15h10"/></svg>',
 };
 const phone = matchMedia('(max-width:879px)');
+phone.addEventListener('change', () => S && render());
+const people = ids => ids.length === 1 ? G.crewById(S, ids[0]).name : `${ids.length} crew`;
 
 function setBridge(e, v) {
   const s = S.sectors[view];
@@ -324,8 +360,8 @@ function cycle(e) {
 }
 
 const ACT = {
-  sector: v => { view = +v; sel = null; undo = []; msg = ''; },
-  tab: v => { tab = v; confirmNew = false; msg = ''; if (phone.matches) scrollTo(0, 0); },
+  sector: v => { view = +v; sel = null; undo = []; msg = ''; jump = 'sectors'; },
+  tab: v => { tab = v; picked.clear(); msg = ''; if (phone.matches) scrollTo(0, 0); },
   open: () => { if (G.openSector(S)) { undo = []; msg = ''; tab = 'base'; } },
   openNext: () => {
     if (!G.openSector(S)) return;
@@ -360,13 +396,30 @@ const ACT = {
   },
   rest: () => { G.endDay(S); msg = 'A quiet day. The crew rested and the stores filled up.'; },
   defend: () => { if (G.startRaid(S)) { msg = ''; undo = []; confirmQuit = false; scrollTo(0, 0); } },
-  goSector: v => { ACT.sector(v); tab = 'base'; jump = 'field'; },
+  goSector: v => { ACT.sector(v); tab = 'base'; },
   goOps: () => ACT.tab('ops'),
   goPlat: () => {
     const q = G.platforms(S).filter(w => w.pl.dept === null).sort((a, b) => b.cap - a.cap)[0] || G.platforms(S).sort((a, b) => b.cap - a.cap)[0];
     view = q.k; sel = q.i; tab = 'base'; msg = ''; jump = 'card';
   },
-  show: v => { [view, sel] = v.split('-').map(Number); undo = []; msg = ''; tab = 'base'; jump = 'field'; },
+  show: v => { [view, sel] = v.split('-').map(Number); undo = []; msg = ''; tab = 'base'; jump = 'card'; },
+  crewOf: v => { if (tab !== 'crew') ACT.tab('crew'); show = v; picked.clear(); msg = ''; },
+  sort: v => { sortBy = sortBy === +v ? null : +v; },
+  pick: v => { if (!picked.delete(+v)) picked.add(+v); msg = ''; },
+  pickAll: () => {
+    const ids = [...document.querySelectorAll('[data-do=pick]')].map(q => +q.dataset.v), all = ids.every(id => picked.has(id));
+    picked = new Set(all ? [] : ids);
+  },
+  unpick: () => picked.clear(),
+  moveTo: v => {
+    const d = v === '' ? null : +v, r = G.transfer(S, [...picked], d), name = d === null ? 'the barracks' : G.DEPTS[d].name;
+    msg = r.moved.length ? `${people(r.moved)} moved to ${name}.${r.swapped.length ? ` It was full, so ${people(r.swapped)} swapped out.` : ''}` : r.stuck.length ? '' : `Already in ${name}.`;
+    if (r.stuck.length) msg += ` ${name} has no room for ${r.moved.length ? `the other ${r.stuck.length}` : people(r.stuck)}.`;
+    msg = msg.trim();
+    picked.clear();
+  },
+  menu: () => { confirmNew = false; $('menubox').showModal(); },
+  unmenu: () => { confirmNew = false; $('menubox').close(); },
   shut: () => { sel = null; },
   manual: () => { manual = !manual; },
   strike: () => { const r = G.reinforce(S); if (r) msg = `${r.moves.length} crew moved to Strike. Your power is now ${r.power}.`; },
@@ -379,7 +432,7 @@ const ACT = {
   tech: v => G.research(S, v),
   new: () => { confirmNew = true; },
   keep: () => { confirmNew = false; },
-  new2: () => { S = G.newGame(); view = 0; sel = null; tab = 'ops'; undo = []; msg = ''; confirmNew = false; scrollTo(0, 0); },
+  new2: () => { S = G.newGame(); view = 0; sel = null; tab = 'ops'; undo = []; msg = ''; confirmQuit = false; show = 'all'; sortBy = null; picked.clear(); ACT.unmenu(); scrollTo(0, 0); },
 };
 
 document.addEventListener('click', ev => {
@@ -387,6 +440,7 @@ document.addEventListener('click', ev => {
   if (b && !b.disabled) { ACT[b.dataset.do](b.dataset.v); update(); return; }
   if (ev.detail === 0) activate(ev.target); // assistive technology clicks; pointers are handled below
 });
+$('menubox').addEventListener('click', ev => { if (ev.target === ev.currentTarget) ACT.unmenu(); });
 function activate(t) {
   const e = t.closest?.('[data-e]'), i = t.closest?.('[data-i]');
   if (e) cycle(+e.dataset.e);
