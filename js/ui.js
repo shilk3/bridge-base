@@ -187,13 +187,22 @@ function whole() {
     const inner = `${d === null ? blank : icon(d)}<span><b>${name}</b> <small>${q.length ? `${ids.length} of ${cap} crew` : 'No platforms'}</small>${boxes(ids, cap)}</span><span><b>${value}</b>${d === null || !q.length ? '' : `<br><small>${ids.length === cap && full.out[d] === t.out[d] ? 'Full' : `about ${G.worth(d, full.out[d])} when full`}</small>`}</span>`;
     return d === null ? `<div>${inner}</div>` : `<button data-k="w${d}" data-do="crewOf" data-v="${d}">${inner}</button>`;
   };
+  const lvl = G.intelLevel(t.out[1]), up = G.INTEL[lvl];
   return `<section class="whole"><h2>Whole base</h2>
     <div class="levels two"><div class="now"><span>Power now</span><b>${t.power}</b></div><div><span>Power with full crew</span><b>${topped ? '' : 'about '}${full.power}</b></div></div>
     <div class="plats">${G.DEPTS.map((d, i) => row(i, d.name, makes(i, t.out[i]))).join('')}${row(null, 'No department', 'Nothing')}</div>
+    <p class="muted"><b>Intel level ${lvl} of ${G.INTEL.length}.</b> ${up ? `${up.at - t.out[1]} more intel brings: ${up.does[0].toLowerCase() + up.does.slice(1)}.` : 'You have every level.'}</p>
     <p class="muted">You also get ${G.RULES.baseFunds} funds a day. Wounds take ${t.heal} day${t.heal > 1 ? 's' : ''} to heal.</p></section>`;
 }
 
 const makes = (d, out) => `${G.worth(d, out)} ${G.MAKES[d].unit}${G.MAKES[d].daily ? ' a day' : ''}`;
+
+// Every Intel level, and which ones the whole base has reached.
+function ladder() {
+  const out = G.totals(S).out[1], lvl = G.intelLevel(out);
+  return `<h3>Intel level ${lvl} of ${G.INTEL.length}</h3><p>All your Intel platforms together make ${out} intel.</p>
+    <ul class="ladder">${G.INTEL.map((l, i) => `<li class="${i < lvl ? 'on' : i === lvl ? 'next' : ''}"><b>${l.at}</b><span>${l.does}</span><i>${i < lvl ? 'Active' : i === lvl ? `${l.at - out} to go` : ''}</i></li>`).join('')}</ul>`;
+}
 
 // Details of the platform selected on the sea chart. Sits under the chart, apart from the base-wide tabs.
 function platCard() {
@@ -213,7 +222,7 @@ function platCard() {
     ${manual ? `${n ? `<h3>Stationed here</h3><ul class="crew">${crewHead}${pl.crew.map(id => crewRow(G.crewById(S, id), `<button data-k="u${id}" data-do="out" data-v="${id}">Recall</button>`)).join('')}</ul>` : ''}
     <h3>In barracks</h3>${idle.length ? `<ul class="crew scrolls" data-s="idle">${crewHead}${idle.map(c => crewRow(c, `<button data-k="a${c.id}" data-do="in" data-v="${c.id}" ${n < cap ? '' : 'disabled'}>Send</button>`)).join('')}</ul>` : '<p class="muted">Everyone has a post. Recall someone from another platform to move them here.</p>'}` : ''}<h3>Change department</h3>`}
     <div class="depts">${G.DEPTS.map((q, i) => `<button class="bd${i}" data-k="d${i}" data-do="dept" data-v="${i}" aria-pressed="${d === i}">${icon(i)}<b>${q.name}</b><span>${G.worth(i, G.whenFull(S, s, sel, i))} ${G.MAKES[i].unit}</span></button>`).join('')}</div>
-    ${d === null ? '' : '<p class="muted">Figures show what each would make here when full.</p>'}</div>`;
+    ${d === null ? '' : '<p class="muted">Figures show what each would make here when full.</p>'}${d === 1 ? ladder() : ''}</div>`;
 }
 
 const PANELS = {
@@ -224,7 +233,7 @@ const PANELS = {
     const reward = o => o.kind === 'funds' ? `${o.reward} funds` : o.kind === 'rp' ? `${o.reward} research` : o.kind === 'crew' ? people(o.reward) : `${people(o.reward)} and ${o.cash} funds`;
     const row = (o, id) => {
       const ok = G.canLaunch(S, o), n = G.spare(S, o);
-      return `<li class="row"><div><h3>${o.name}</h3>${o.text ? `<p>${o.text}</p>` : ''}<p class="muted">${o.fog ? '<b class="fogtag">Fog</b> ' : ''}${o.n} platforms${o.fog ? ', some with hidden numbers' : ''}. ${o.locked ? `Needs ${Math.ceil(o.diff * G.RULES.minPower)} power` : ok ? n ? `Survives ${n} mistake${n > 1 ? 's' : ''}` : 'No mistakes allowed' : `Needs ${Math.ceil(o.diff * G.RULES.minPower)} power to launch`}${ok && n < 2 ? ` (${n + 1} with ${Math.ceil(o.diff * G.RULES.spareAt[n])} power)` : ''}. Earns ${reward(o)}.</p></div>
+      return `<li class="row"><div><h3>${o.name}</h3>${o.text ? `<p>${o.text}</p>` : ''}<p class="muted">${o.good ? '<b class="goodtag">Well paid</b> ' : ''}${o.fog ? '<b class="fogtag">Fog</b> ' : ''}${o.n} platforms${o.fog ? ', some with hidden numbers' : ''}. ${o.locked ? `Needs ${Math.ceil(o.diff * G.RULES.minPower)} power` : ok ? n ? `Survives ${n} mistake${n > 1 ? 's' : ''}` : 'No mistakes allowed' : `Needs ${Math.ceil(o.diff * G.RULES.minPower)} power to launch`}${ok && n < 2 ? ` (${n + 1} with ${Math.ceil(o.diff * G.RULES.spareAt[n])} power)` : ''}. Earns ${reward(o)}.</p></div>
         <div class="launch"><button class="${id === 'story' ? 'go' : ''}" data-k="op${id}" data-do="op" data-v="${id}" ${ok ? '' : 'disabled'}>${o.locked ? 'Locked' : 'Launch'}</button>${id === 'story' ? '' : `<button data-k="sim${id}" data-do="sim" data-v="${id}">Simulate ${Math.round(G.chance(S, o) * 100)}%</button>`}</div></li>`;
     };
     const heal = G.strikeHeal(S), r = G.reinforcement(S);

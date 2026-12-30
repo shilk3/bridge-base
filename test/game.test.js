@@ -447,3 +447,37 @@ test('a save code restores the same game and rejects anything else', () => {
   const bad = structuredClone(S); bad.ops[0].name = '<img src=x onerror=alert(1)>';
   for (const q of ['', 'hello', code.slice(0, -40), G.saveCode({ v: 1 }), G.saveCode({ ...S, v: 1 }), G.saveCode(bad)]) assert.equal(G.readSave(q), null);
 });
+
+// A base whose whole Intel output is exactly n, from one platform.
+const withIntel = n => {
+  const S = built();
+  G.setDept(S, 0, 0, 1);
+  S.crew[0].apt[1] = n; G.assign(S, 0, 0, S.crew[0].id);
+  assert.equal(G.totals(S).out[1], n);
+  return S;
+};
+test('only Strike makes power', () => {
+  const S = withIntel(300);
+  assert.equal(G.totals(S).power, 0);
+  G.setDept(S, 0, 1, 0); G.assign(S, 0, 1, S.crew[1].id);
+  assert.equal(G.totals(S).power, S.crew[1].apt[0]);
+});
+test('Intel levels add side operations, warning and spare moves', () => {
+  const none = withIntel(1), all = withIntel(G.INTEL.at(-1).at), sum = key => G.INTEL.reduce((n, l) => n + (l.fx[key] || 0), 0);
+  assert.deepEqual([G.intelLevel(4), G.intelLevel(5), G.intelLevel(999)], [0, 1, G.INTEL.length]);
+  G.rollOps(none); G.rollOps(all);
+  assert.deepEqual([none.ops.length, all.ops.length], [3, 3 + sum('scouts')]);
+  assert.equal(G.raidWarning(all) - G.raidWarning(none), sum('warn'));
+  assert.equal(G.raidSpare(all, { diff: 9 }) - G.raidSpare(none, { diff: 9 }), sum('raidMoves'));
+});
+test('well-paid jobs need Intel, and pay more for the same work', () => {
+  const none = withIntel(1), all = withIntel(300);
+  let good = 0, jobs = 0;
+  for (let d = 0; d < 150; d++) {
+    G.rollOps(none); G.rollOps(all);
+    assert.ok(none.ops.every(o => !o.good));
+    jobs += all.ops.length; good += all.ops.filter(o => o.good).length;
+    for (const o of all.ops) if (o.kind === 'funds') assert.ok(o.good ? o.reward >= G.sideReward('funds', 0, G.RULES.sideMin) * G.RULES.goodPay : o.reward <= G.sideReward('funds', 0, G.RULES.sideMax));
+  }
+  assert.ok(Math.abs(good / jobs - 0.45) < 0.08, `${good} of ${jobs}`);
+});

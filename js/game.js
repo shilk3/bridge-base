@@ -3,8 +3,8 @@ import { addFog, blocked, count, generate, limit, links, reach, status } from '.
 import { CHAPTERS, SIDE } from './story.js';
 
 export const DEPTS = [
-  { id: 'strike', name: 'Strike', does: 'Adds its full output to operation power.' },
-  { id: 'intel', name: 'Intel', does: 'Adds half its output to power, scouts extra side operations and spots attacks sooner.' },
+  { id: 'strike', name: 'Strike', does: 'Its output is your operation power.' },
+  { id: 'intel', name: 'Intel', does: 'Finds more and better side operations, and prepares you for attacks.' },
   { id: 'lab', name: 'Lab', does: 'Its output becomes research every day.' },
   { id: 'supply', name: 'Supply', does: 'Earns funds every day.' },
   { id: 'medical', name: 'Medical', does: 'Gets wounded crew back sooner.' },
@@ -20,10 +20,11 @@ export const RULES = {
   simWin: 0.5, // what a simulated win counts for
   // Fog jobs: the first sector they appear in, how often, the share of numbers hidden, and what they pay.
   fogFrom: 2, fogChance: 0.35, fogHide: [0.2, 0.4], fogLeast: 3, fogPay: 1.3,
-  baseFunds: 40, fundsPer: 2, scoutPer: 60, maxScouts: 3, healDays: 4, healPer: 30,
+  goodPay: 1.5, // what well-paid jobs pay, once Intel can find them
+  baseFunds: 40, fundsPer: 2, healDays: 4, healPer: 30,
   evenOdds: 0.7, slope: 0.8, minOdds: 0.05, maxOdds: 0.97, hurtOnWin: 0.2,
   minPower: 0.75, easiest: 0.2, spareAt: [1, 1.5], simShare: 0.5, choices: 80,
-  raidFrom: 2, raidEvery: [3, 5], warn: 1, warnPer: 50, maxExtraWarn: 2,
+  raidFrom: 2, raidEvery: [3, 5], warn: 1,
   raidDiff: 0.7, raidMoves: 1, raidSteps: [0.75, 1, 1.5], raidOut: 3,
   sideMin: 0.45, sideMax: 0.95,
 };
@@ -39,17 +40,32 @@ export const GRADES = ' EDCBAS';
 
 // diff is how hard the first and last story operations of the sector are.
 export const SECTORS = [
-  { name: 'Anchor Shoal', n: 7, cost: 0, diff: [15, 33] },
-  { name: 'Gannet Reach', n: 10, cost: 5500, diff: [53, 93] },
-  { name: 'Long Bank', n: 13, cost: 14000, diff: [140, 210] },
-  { name: 'Copper Deep', n: 16, cost: 24000, diff: [270, 330] },
-  { name: 'The Narrows', n: 19, cost: 43000, diff: [440, 550] },
-  { name: 'Storm Shelf', n: 23, cost: 54000, diff: [680, 750] },
-  { name: 'Far Light', n: 28, cost: 73000, diff: [960, 1130] },
+  { name: 'Anchor Shoal', n: 7, cost: 0, diff: [12, 27] },
+  { name: 'Gannet Reach', n: 10, cost: 5500, diff: [43, 79] },
+  { name: 'Long Bank', n: 13, cost: 14000, diff: [119, 183] },
+  { name: 'Copper Deep', n: 16, cost: 24000, diff: [235, 287] },
+  { name: 'The Narrows', n: 19, cost: 43000, diff: [383, 484] },
+  { name: 'Storm Shelf', n: 23, cost: 54000, diff: [592, 668] },
+  { name: 'Far Light', n: 28, cost: 73000, diff: [845, 994] },
 ];
 export const plotOf = k => CHAPTERS[k].plot;
 export { CHAPTERS };
 export { SIDE };
+
+// What Intel's total output unlocks. Every level reached counts, so the effects add up.
+const better = { good: 0.15, fog: 0.1 }, betterDoes = 'Better jobs: more well-paid ones, and more with fog';
+export const INTEL = [
+  { at: 5, fx: { scouts: 1 }, does: 'One more side operation each day' },
+  { at: 12, fx: better, does: betterDoes },
+  { at: 25, fx: { raidMoves: 1 }, does: 'One more spare move in every attack' },
+  { at: 45, fx: { warn: 1 }, does: 'Spot attacks 1 day sooner' },
+  { at: 70, fx: { scouts: 1 }, does: 'One more side operation each day' },
+  { at: 100, fx: better, does: betterDoes },
+  { at: 140, fx: { raidMoves: 1 }, does: 'One more spare move in every attack' },
+  { at: 185, fx: { scouts: 1 }, does: 'One more side operation each day' },
+  { at: 235, fx: better, does: betterDoes },
+  { at: 290, fx: { warn: 1 }, does: 'Spot attacks 1 day sooner' },
+];
 
 // Each upgrade adds its fx to the running totals that bonus() reads.
 export const TECH = [
@@ -244,7 +260,7 @@ export function output(S, s, i) {
 
 // What an amount of output is worth in each department, and the words for it.
 export const MAKES = [
-  { per: 1, unit: 'power' }, { per: 0.5, unit: 'power' }, { per: 1, unit: 'research', daily: true },
+  { per: 1, unit: 'power' }, { per: 1, unit: 'intel' }, { per: 1, unit: 'research', daily: true },
   { per: RULES.fundsPer, unit: 'funds', daily: true }, { per: 1, unit: 'healing' },
 ];
 export const worth = (d, out) => Math.round(out * MAKES[d].per);
@@ -258,7 +274,11 @@ export function whenFull(S, s, i, d = s.plats[i].dept) {
   return here.reduce((a, b) => a + b, 0) * boost(S, s, i, d);
 }
 
-const powerOf = (S, t) => t[0] + Math.round(t[1] / 2) + bonus(S, 'power');
+const powerOf = (S, t) => t[0] + bonus(S, 'power');
+// How many Intel levels an output reaches, and what they add up to for one effect.
+export const intelLevel = out => INTEL.filter(l => out >= l.at).length;
+const intelOf = (out, key) => INTEL.reduce((n, l) => out >= l.at ? n + (l.fx[key] || 0) : n, 0);
+export const intel = (S, key) => intelOf(totals(S).out[1], key);
 
 // The same for the whole base: every platform with a department full, repaired and healthy.
 // Each idle person fills only one bed.
@@ -285,7 +305,7 @@ export function totals(S) {
     out: t,
     power: powerOf(S, t),
     income: RULES.baseFunds + t[3] * RULES.fundsPer,
-    scouts: Math.min(RULES.maxScouts, Math.floor(t[1] / RULES.scoutPer)) + bonus(S, 'scouts'),
+    scouts: intelOf(t[1], 'scouts') + bonus(S, 'scouts'),
     heal: clamp(RULES.healDays - Math.floor(t[4] / RULES.healPer) - bonus(S, 'heal'), 1, RULES.healDays),
   };
 }
@@ -346,8 +366,7 @@ export function reinforcement(S) {
   const T = structuredClone(S), moves = [], before = totals(S).power;
   const spots = platforms(T).filter(q => q.pl.dept === 0 && !q.pl.out).sort((a, b) => matching(b.s, b.i) - matching(a.s, a.i));
   const busy = new Map(platforms(T).flatMap(q => q.pl.crew.map(id => [id, q.pl.dept])));
-  const gain = c => c.apt[0] - (busy.get(c.id) === 1 ? c.apt[1] / 2 : 0);
-  const free = T.crew.filter(c => !c.hurt && busy.get(c.id) !== 0 && gain(c) > 0).sort((a, b) => gain(b) - gain(a));
+  const free = T.crew.filter(c => !c.hurt && busy.get(c.id) !== 0).sort((a, b) => b.apt[0] - a.apt[0]);
   for (const q of spots) while (q.pl.crew.length < q.cap && free.length && !canLaunch(T, op)) {
     const c = free.shift();
     assign(T, q.k, q.i, c.id);
@@ -410,15 +429,16 @@ function now(S) {
 }
 export function rollOps(S) {
   const base = now(S).diff, kinds = Object.keys(SIDE), n = tier(S);
+  const good = intel(S, 'good'), fogs = S.sectors.length >= RULES.fogFrom ? RULES.fogChance + intel(S, 'fog') : 0;
   for (let k = totals(S).scouts; k > 0; k--) kinds.push(pick(['funds', 'crew', 'rp']));
   const used = S.recent; // the last few days' jobs don't come straight back
   S.ops = kinds.map(kind => {
     const f = RULES.sideMin + Math.random() * (RULES.sideMax - RULES.sideMin);
     const name = pick(SIDE[kind].filter(q => !used.includes(q)));
     used.push(name);
-    const fog = S.sectors.length >= RULES.fogFrom && Math.random() < RULES.fogChance, [lo, hi] = RULES.fogHide;
-    const reward = sideReward(kind, n, f), more = kind === 'crew' ? reward + 1 : Math.round(reward * RULES.fogPay);
-    return { kind, name, diff: Math.round(base * f), reward: fog ? more : reward, n: sideSize(n, f), fog: fog ? lo + (hi - lo) * Math.random() : 0 };
+    const fog = Math.random() < fogs, rich = Math.random() < good, [lo, hi] = RULES.fogHide;
+    const pay = (fog ? RULES.fogPay : 1) * (rich ? RULES.goodPay : 1), reward = sideReward(kind, n, f);
+    return { kind, name, good: rich, diff: Math.round(base * f), reward: kind === 'crew' ? reward + fog + rich : Math.round(reward * pay), n: sideSize(n, f), fog: fog ? lo + (hi - lo) * Math.random() : 0 };
   });
   S.recent = used.slice(-24);
   // Never leave a working base with nothing it can launch: ease the recruiting job if need be.
@@ -574,7 +594,7 @@ function close(S, won) {
 
 // Attacks. S.raid holds the next one: { day, k, i }, aimed at platform i of sector k.
 export const raidDue = S => !!S.raid && S.day >= S.raid.day;
-export const raidWarning = S => RULES.warn + bonus(S, 'warn') + Math.min(RULES.maxExtraWarn, Math.floor(totals(S).out[1] / RULES.warnPer));
+export const raidWarning = S => RULES.warn + bonus(S, 'warn') + intel(S, 'warn');
 export const raidSeen = S => !!S.raid && S.day >= S.raid.day - raidWarning(S);
 export const raidPrize = t => ({ cash: Math.round((80 + t * 100) / 10) * 10, reward: 0 });
 export const raidSize = t => Math.round(11 + t * 1.5);
@@ -584,7 +604,7 @@ export function raidOp(S) {
     diff: Math.round(now(S).diff * RULES.raidDiff), n: raidSize(tier(S)), ...raidPrize(tier(S)) };
 }
 // Moves you can waste and still win.
-export const raidSpare = (S, op) => RULES.raidMoves + bonus(S, 'raidMoves') + RULES.raidSteps.filter(r => totals(S).power >= op.diff * r).length;
+export const raidSpare = (S, op) => RULES.raidMoves + bonus(S, 'raidMoves') + intel(S, 'raidMoves') + RULES.raidSteps.filter(r => totals(S).power >= op.diff * r).length;
 
 function scheduleRaid(S) {
   if (S.raid || S.won || S.sectors.filter(s => s.solved).length < RULES.raidFrom) return;

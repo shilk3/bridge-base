@@ -76,8 +76,11 @@ input{width:100%;height:44px;accent-color:#f0602b}:focus-visible{outline:3px sol
   <h2>The solution is your base</h2>
   <p>A platform’s number is also how many crew it holds. Tap a finished platform on the sea chart and its details open underneath, where you choose its department. You can change it at any time for free, and the crew stay where they are.</p>
   <div class="depts" id="depts"></div>
+  <h3>Intel levels</h3>
+  <p>Add up the output of all your Intel platforms. Every level you reach stays active while your intel is that high, and the effects add up. Select an Intel platform to see your level and what comes next.</p>
+  <table><thead><tr><th class="n">Level</th><th class="n">Intel</th><th>What it adds</th></tr></thead><tbody id="intel"></tbody></table>
   <h3>Seeing what a platform makes</h3>
-  <p>The figure under each platform is what it makes right now: power for Strike and Intel, research a day for Lab, funds a day for Supply, and healing for Medical. Its details compare empty, now and full. An empty platform makes nothing, and every extra crew member adds their own grade, so there is no bonus for filling one completely. The figure for full is an estimate that fills the empty beds with your best idle crew, then with people of average skill.</p>
+  <p>The figure under each platform is what it makes right now: power for Strike, intel for Intel, research a day for Lab, funds a day for Supply, and healing for Medical. Its details compare empty, now and full. An empty platform makes nothing, and every extra crew member adds their own grade, so there is no bonus for filling one completely. The figure for full is an estimate that fills the empty beds with your best idle crew, then with people of average skill.</p>
   <p>The top of the Base screen adds everything up across all sectors, with your power and each department’s output now and with full crew. The full figures are estimates that count everyone as healthy, and use idle crew and then people of average skill for the empty beds. Tap a department there to see its crew. Below the sea chart is a list of the platforms in the sector you have chosen.</p>
   <p>Boxes show how full each department and platform is, one box for each bed. Solid is crew at work, red is wounded and hollow is empty. The ring around a platform on the sea chart shows the same.</p>
   <h3>Bridges boost matching neighbours</h3>
@@ -105,7 +108,7 @@ input{width:100%;height:44px;accent-color:#f0602b}:focus-visible{outline:3px sol
 
 <section class="tint" id="operations">
   <h2>One operation a day</h2>
-  <p>Each day offers at least three new side operations: one for funds, one for recruits and one for research. Intel and Spotter planes add more. Launching any of them, or resting, ends the day and collects your base’s income. If your power is low, the recruiting job is made easy enough for you to launch.</p>
+  <p>Each day offers at least three new side operations: one for funds, one for recruits and one for research. Intel and Spotter planes find more. Launching any of them, or resting, ends the day and collects your base’s income. If your power is low, the recruiting job is made easy enough for you to launch.</p>
   <p><b>Side operations</b> build up your base, and a new set replaces them every day whether you do one or not. <b>Story operations</b> are won once each and move the campaign forward.</p>
   <h3>Unlocking the story</h3><p id="unlock"></p>
   <p>After each operation, a report shows what you gained, who was wounded, how your base changed and what to do next. The bar at the top of the game always shows your next step, usually with a button that does it or takes you there.</p>
@@ -123,6 +126,8 @@ input{width:100%;height:44px;accent-color:#f0602b}:focus-visible{outline:3px sol
   <p id="sizes"></p>
   <h3>Fog jobs</h3>
   <p id="fog"></p>
+  <h3>Well-paid jobs</h3>
+  <p id="good"></p>
   <h3>Simulating instead</h3>
   <p id="sim"></p>
   <div class="odds"><label for="ratio">Your power compared with the operation’s difficulty: <b id="pct"></b></label><input id="ratio" type="range" min="10" max="150" value="100"><div><output id="odds" for="ratio"></output> chance if simulated</div></div>
@@ -168,15 +173,15 @@ input{width:100%;height:44px;accent-color:#f0602b}:focus-visible{outline:3px sol
 </section>
 
 <script type="module">
-import { RULES as R, DEPTS, SECTORS, CHAPTERS, TECH, passage, oddsFor, storyReward, sideReward, sideSize, storySize, raidPrize } from './js/game.js';
+import { RULES as R, DEPTS, INTEL, SECTORS, CHAPTERS, TECH, passage, oddsFor, storyReward, sideReward, sideSize, storySize, raidPrize } from './js/game.js';
 import { icon, oct } from './js/art.js';
 const $ = id => document.getElementById(id), pc = v => Math.round(v * 100) + '%';
 const need = k => `${Math.max(1, R.sideNeed[k] - R.sideSpread)} to ${R.sideNeed[k] + R.sideSpread}`;
 const rows = (id, list) => { $(id).innerHTML = list.map(r => `<tr>${r.map(c => `<td${typeof c === 'number' || /^\d+ to \d+$/.test(c) ? ' class="n"' : ''}>${c}</td>`).join('')}</tr>`).join(''); };
 
 const more = [
-  'Its full output counts towards operation power. Strike crew are the ones who can be wounded.',
-  `Half its output counts towards operation power. Every ${R.scoutPer} points also finds one more side operation each day, up to ${R.maxScouts}, and every ${R.warnPer} points spots attacks a day sooner.`,
+  'Its output is your operation power, and no other department adds to it. Strike crew are the ones who can be wounded.',
+  'Finds more and better side operations, and prepares you for attacks. It makes no power. The more intel your whole base makes, the more of the levels below you reach.',
   'Its output becomes research every day.',
   `Each point of output earns ${R.fundsPer} funds a day, on top of a basic ${R.baseFunds}.`,
   `Every ${R.healPer} points of output takes a day off healing time.`,
@@ -188,14 +193,16 @@ $('finding').textContent = `Recruiting operations bring the most people, from ${
 $('room').textContent = `Your crew limit is every bed on your finished platforms plus ${R.barracks} in the barracks, which upgrades can raise. Recruits you have no room for pay for passage instead, from ${R.passage} funds each early on to ${passage(6)} in the last sector.`;
 $('unlock').textContent = `Each story operation unlocks after you win a number of side operations. That number is random each time: ${need(0)} in the first sector, rising to ${need(SECTORS.length - 1)} in the last. Campaign shows how many the next one needs. A simulated win counts as half. Only wins since the last story operation count, and losses never take any away. If you fail a story operation, it stays unlocked and you can try again with a new puzzle.`;
 $('wounds').innerHTML = `A failed operation wounds one to three Strike crew, more later in the campaign. If you succeed after making mistakes, each mistake wounds one. A simulated success has a ${pc(R.hurtOnWin)} chance of wounding one. Wounded crew keep their bed but produce nothing for up to ${R.healDays} days. Medical shortens that, to 1 day at best. Nobody dies. If wounds leave you without enough power to launch, send other crew to Strike or use the Rest button in Campaign until they recover. If Strike has empty beds, Campaign also offers a <b>Move crew to Strike</b> button, which moves as few people as it can.`;
-$('power').textContent = `Power is all your Strike output, half your Intel output, and any upgrades. Each operation has a difficulty to compare it with.`;
+$('power').textContent = `Power is all your Strike output, plus any upgrades. Each operation has a difficulty to compare it with.`;
 rows('spare', [[`Under ${pc(R.minPower)}`, 'You cannot launch it'], [`${pc(R.minPower)} or more`, 'The first mistake fails it'], ...R.spareAt.map((v, i) => [`${pc(v)} or more`, `You survive ${i + 1} mistake${i ? 's' : ''}`])]);
 $('sizes').textContent = `Side operations have ${sideSize(0, R.sideMin)} to ${sideSize(0, R.sideMax)} platforms at the start and ${sideSize(6, R.sideMin)} to ${sideSize(6, R.sideMax)} by the last sector. Story operations grow from ${storySize(0)} to ${storySize(6.9, true)}. The game makes ${R.choices} puzzles each time and gives you the hardest.`;
 const prize = n => raidPrize(n), [every, most] = R.raidEvery;
-$('raidwhen').textContent = `Once you have built ${R.raidFrom} sectors, the enemy attacks one of your platforms every ${every} to ${most} days. You get ${R.warn} day’s warning, and Intel can add up to ${R.maxExtraWarn} more. The target is ringed in red on the sea chart. When the attack arrives you have to defend before launching anything else, but you can move crew first. Defending takes the day. Attacks stop when you win the campaign.`;
-$('raidmoves').textContent = `The enemy starts just far enough away for the shortest route, plus ${R.raidMoves} spare move. You get one more at each of ${R.raidSteps.map(pc).join(', ').replace(/, ([^,]*)$/, ' and $1')} of the attack’s difficulty, which is ${pc(R.raidDiff)} of the current story operation’s.`;
+$('raidwhen').textContent = `Once you have built ${R.raidFrom} sectors, the enemy attacks one of your platforms every ${every} to ${most} days. You get ${R.warn} day’s warning, and Intel levels and an upgrade can add more. The target is ringed in red on the sea chart. When the attack arrives you have to defend before launching anything else, but you can move crew first. Defending takes the day. Attacks stop when you win the campaign.`;
+$('raidmoves').textContent = `The enemy starts just far enough away for the shortest route, plus ${R.raidMoves} spare move. You get one more at each of ${R.raidSteps.map(pc).join(', ').replace(/, ([^,]*)$/, ' and $1')} of the attack’s difficulty, which is ${pc(R.raidDiff)} of the current story operation’s. Intel levels and upgrades add more spare moves.`;
 $('raidend').textContent = `Winning earns funds, from ${prize(1).cash} up to about ${prize(6.9).cash}, and experience for everyone at work. If the attack gets through, the platform produces nothing for ${R.raidOut} days and half its crew are wounded. You never lose a platform or crew for good.`;
-$('fog').textContent = `From sector ${R.fogFrom} on, each side operation has a ${pc(R.fogChance)} chance of fog. Fog hides up to ${pc(R.fogHide[0])} to ${pc(R.fogHide[1])} of the numbers, which show as “?”. A hidden platform still has a number, but the board doesn’t say when you have reached it. There is still exactly one solution, and you can work it out without guessing. Fog jobs pay ${pc(R.fogPay - 1)} more funds or research, or one more recruit. The report shows the hidden numbers afterwards.`;
+$('fog').textContent = `From sector ${R.fogFrom} on, each side operation has a ${pc(R.fogChance)} chance of fog, and Intel raises it. Fog hides up to ${pc(R.fogHide[0])} to ${pc(R.fogHide[1])} of the numbers, which show as “?”. A hidden platform still has a number, but the board doesn’t say when you have reached it. There is still exactly one solution, and you can work it out without guessing. Fog jobs pay ${pc(R.fogPay - 1)} more funds or research, or one more recruit. The report shows the hidden numbers afterwards.`;
+$('good').textContent = `Once Intel reaches level ${INTEL.findIndex(l => l.fx.good) + 1}, some side operations are marked Well paid. They pay ${pc(R.goodPay - 1)} more funds or research, or one more recruit, and are no harder. The chance is ${pc(INTEL.find(l => l.fx.good).fx.good)}, rising to ${pc(INTEL.reduce((n, l) => n + (l.fx.good || 0), 0))} with every Intel level. A job can be well paid and have fog, and then it pays both extras.`;
+rows('intel', INTEL.map((l, i) => [i + 1, l.at, l.does]));
 $('sim').textContent = `You can leave any side operation to the dice for ${pc(R.simShare)} of its reward, experience and progress towards the story. Matching its difficulty gives a ${pc(R.evenOdds)} chance, and the odds stay between ${pc(R.minOdds)} and ${pc(R.maxOdds)}. Story operations have to be solved.`;
 $('begin').textContent = `You begin with ${R.startCrew} crew, ${R.startFunds} funds and the first sector already paid for.`;
 rows('side', SECTORS.map((s, n) => [s.name, ...['funds', 'crew', 'rp'].map(k => `${sideReward(k, n, R.sideMin)} to ${sideReward(k, n, R.sideMax)}`)]));
