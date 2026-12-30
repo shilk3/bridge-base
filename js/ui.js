@@ -171,14 +171,17 @@ const blank = '<span class="blank"></span>';
 
 // What all the sectors make together. Tapping a department lists its crew.
 function whole() {
-  const t = G.totals(S), all = G.platforms(S);
+  const t = G.totals(S), full = G.baseWhenFull(S), all = G.platforms(S), posted = all.filter(q => q.pl.dept !== null);
+  const topped = posted.every(q => q.pl.crew.length === q.cap && !q.pl.out && !q.pl.crew.some(id => G.crewById(S, id).hurt));
   const row = (d, name, value) => {
     const q = all.filter(w => w.pl.dept === d), ids = q.flatMap(w => w.pl.crew), cap = q.reduce((n, w) => n + w.cap, 0);
     if (d === null && !q.length) return '';
-    const inner = `${d === null ? blank : icon(d)}<span><b>${name}</b> <small>${q.length ? `${ids.length} of ${cap} crew` : 'No platforms'}</small>${boxes(ids, cap)}</span><b>${value}</b>`;
+    const inner = `${d === null ? blank : icon(d)}<span><b>${name}</b> <small>${q.length ? `${ids.length} of ${cap} crew` : 'No platforms'}</small>${boxes(ids, cap)}</span><span><b>${value}</b>${d === null || !q.length ? '' : `<br><small>${ids.length === cap && full.out[d] === t.out[d] ? 'Full' : `about ${G.worth(d, full.out[d])} when full`}</small>`}</span>`;
     return d === null ? `<div>${inner}</div>` : `<button data-k="w${d}" data-do="crewOf" data-v="${d}">${inner}</button>`;
   };
-  return `<section class="whole"><h2>Whole base</h2><div class="plats">${G.DEPTS.map((d, i) => row(i, d.name, makes(i, t.out[i]))).join('')}${row(null, 'No department', 'Nothing')}</div>
+  return `<section class="whole"><h2>Whole base</h2>
+    <div class="levels two"><div class="now"><span>Power now</span><b>${t.power}</b></div><div><span>Power with full crew</span><b>${topped ? '' : 'about '}${full.power}</b></div></div>
+    <div class="plats">${G.DEPTS.map((d, i) => row(i, d.name, makes(i, t.out[i]))).join('')}${row(null, 'No department', 'Nothing')}</div>
     <p class="muted">You also get ${G.RULES.baseFunds} funds a day. Wounds take ${t.heal} day${t.heal > 1 ? 's' : ''} to heal.</p></section>`;
 }
 
@@ -230,10 +233,11 @@ const PANELS = {
   },
   base() {
     const s = S.sectors[view];
+    const base = phone.matches || !S.sectors[0].solved ? '' : whole();
     if (s && !s.solved) return `<h2>How to build ${G.SECTORS[view].name}</h2>
       <ul><li>Give each platform as many bridges as its number.</li><li>Tap the gap between two platforms, or drag from one to the next. Go again for a double bridge, and again to remove it.</li><li>Bridges can’t cross, and every platform must join up into one base.</li></ul>
-      <p class="muted">Try things out freely. Mistakes cost nothing here.</p>`;
-    return `${phone.matches ? '' : whole()}${s ? `<h2>${G.SECTORS[view].name} platforms</h2><p class="muted">Each box is a bed. Tap a platform to change its department or crew.</p>
+      <p class="muted">Try things out freely. Mistakes cost nothing here.</p>${base}`;
+    return `${base}${s ? `<h2>${G.SECTORS[view].name} platforms</h2><p class="muted">Each box is a bed. Tap a platform to change its department or crew.</p>
       <div class="plats">${s.plats.map((pl, i) => {
         const d = pl.dept, cap = s.p.isl[i][2];
         return `<button data-k="p${view}-${i}" data-do="show" data-v="${view}-${i}" aria-pressed="${sel === i}">${d === null ? blank : icon(d)}<span><b>${d === null ? 'No department' : G.DEPTS[d].name}</b> <small>${pl.crew.length} of ${cap} crew</small>${boxes(pl.crew, cap)}</span><span>${d === null ? 'Nothing' : `<b>${pl.out ? 'Damaged' : makes(d, G.output(S, s, i))}</b><br><small>${pl.crew.length < cap || pl.out ? `about ${G.worth(d, G.whenFull(S, s, i))} when full` : 'Full'}</small>`}</span></button>`;
@@ -249,10 +253,10 @@ const PANELS = {
     const beds = d => all.filter(q => q.pl.dept === d).reduce((n, q) => n + q.cap - q.pl.crew.length, 0);
     return `<h2>Crew</h2><p>You have ${S.crew.length} crew, and room for ${room} more. Recruits come from solving operations.</p>
       <div class="acts"><button data-k="auto" data-do="auto" ${all.some(q => q.pl.dept !== null) ? '' : 'disabled'}>Reassign everyone for best fit</button></div>${postButton()}
-      <h3 id="showing">Show</h3><div class="chips" role="group" aria-labelledby="showing">${views.map(([v, n]) => `<button data-k="f${v}" data-do="crewOf" data-v="${v}" aria-pressed="${show === v}">${n} <b>${S.crew.filter(is(v)).length}</b></button>`).join('')}</div>
-      <p class="muted">Tap a skill to sort by it. Tap people to select them, then choose where they go.</p>
+      <h3 id="showing">Show</h3><div class="chips" role="group" aria-labelledby="showing">${views.map(([v, n]) => `<button class="${v >= 0 ? `bd${v}` : ''}" data-k="f${v}" data-do="crewOf" data-v="${v}" aria-pressed="${show === v}">${n} <b>${S.crew.filter(is(v)).length}</b></button>`).join('')}</div>
+      <p class="muted">Tap a skill to sort by it. Tap people to select them, then choose where they go. The coloured grade is for the job they have now, and a tick means it’s their best skill.</p>
       <div class="staff"><div class="head"><button data-k="pickall" data-do="pickAll" ${list.length ? '' : 'disabled'}>${list.length && list.every(c => picked.has(c.id)) ? 'Select none' : 'Select all'}</button>${G.DEPTS.map((d, i) => `<button data-k="sort${i}" data-do="sort" data-v="${i}" aria-pressed="${sortBy === i}" aria-label="Sort by ${d.name}" title="Sort by ${d.name}">${icon(i)}<span aria-hidden="true">${sortBy === i ? '▼' : ''}</span></button>`).join('')}</div>
-      ${list.map(c => { const top = Math.max(...c.apt), d = posts.get(c.id); return `<button data-k="c${c.id}" data-do="pick" data-v="${c.id}" aria-pressed="${picked.has(c.id)}"><span><b>${esc(c.name)}</b><small>${d === undefined ? 'Barracks' : G.DEPTS[d].name}${c.hurt ? `, <em>wounded, ${c.hurt} day${c.hurt > 1 ? 's' : ''}</em>` : ''}</small></span>${c.apt.map((a, k) => `<i class="${a === top ? 'top' : ''} ${sortBy === k ? 'by' : ''}" title="${G.DEPTS[k].name}">${G.GRADES[a]}</i>`).join('')}</button>`; }).join('') || '<p>Nobody here.</p>'}</div>
+      ${list.map(c => { const top = Math.max(...c.apt), d = posts.get(c.id); return `<button data-k="c${c.id}" data-do="pick" data-v="${c.id}" aria-pressed="${picked.has(c.id)}"><span><b>${esc(c.name)}</b><small><u class="${d >= 0 ? `bd${d}` : ''}">${d >= 0 ? G.DEPTS[d].name : 'Barracks'}${c.apt[d] === top ? ' ✓' : ''}</u>${c.hurt ? ` <em>Wounded, ${c.hurt} day${c.hurt > 1 ? 's' : ''}</em>` : ''}</small></span>${c.apt.map((a, k) => `<i class="${a === top ? 'top' : ''} ${sortBy === k ? 'by' : ''} ${d === k ? `bd${k}` : ''}" title="${G.DEPTS[k].name}">${G.GRADES[a]}</i>`).join('')}</button>`; }).join('') || '<p>Nobody here.</p>'}</div>
       ${picked.size ? `<div class="mover" role="group" aria-label="Move selected crew"><div class="split"><b>Move ${picked.size} crew to</b><button data-k="unpick" data-do="unpick">Cancel</button></div><div class="to">${G.DEPTS.map((d, i) => { const has = all.some(q => q.pl.dept === i), n = beds(i); return `<button class="bd${i}" data-k="to${i}" data-do="moveTo" data-v="${i}" ${has ? '' : 'disabled'}>${icon(i)}<b>${d.name}</b><span>${has ? n ? `${n} free` : 'Swap' : 'None'}</span></button>`; }).join('')}<button data-k="toidle" data-do="moveTo" data-v="">${blank}<b>Barracks</b><span>Rest</span></button></div></div>` : ''}`;
   },
   lab() {
@@ -287,7 +291,7 @@ function render() {
   document.body.classList.toggle('away', !!(m || r));
   document.body.classList.toggle('report', !!r);
   // On a phone the sea chart only shows on the Base screen and during a mission.
-  $('whole').innerHTML = phone.matches && !m && !r && tab === 'base' && S.sectors[0].solved && !(s && !s.solved) ? whole() : '';
+  $('whole').innerHTML = phone.matches && !m && !r && tab === 'base' && S.sectors[0].solved ? whole() : '';
   $('sector').innerHTML = m || r || !s ? '' : `<h2>${G.SECTORS[view].name}</h2>${s.solved ? `<span>${s.plats.reduce((n, q) => n + q.crew.length, 0)} of ${s.p.isl.reduce((n, q) => n + q[2], 0)} crew</span>` : ''}`;
   document.body.classList.toggle('chart', !!m || (tab === 'base' && !r));
   if (m) $('board').innerHTML = (m.raid ? track(m) : '') + drawBoard(m, m.op.n);
@@ -360,8 +364,8 @@ function cycle(e) {
 }
 
 const ACT = {
-  sector: v => { view = +v; sel = null; undo = []; msg = ''; jump = 'sectors'; },
-  tab: v => { tab = v; picked.clear(); msg = ''; if (phone.matches) scrollTo(0, 0); },
+  sector: v => { view = +v; sel = null; undo = []; msg = ''; },
+  tab: v => { document.body.style.minHeight = ''; tab = v; picked.clear(); msg = ''; if (phone.matches) scrollTo(0, 0); },
   open: () => { if (G.openSector(S)) { undo = []; msg = ''; tab = 'base'; } },
   openNext: () => {
     if (!G.openSector(S)) return;
@@ -396,7 +400,7 @@ const ACT = {
   },
   rest: () => { G.endDay(S); msg = 'A quiet day. The crew rested and the stores filled up.'; },
   defend: () => { if (G.startRaid(S)) { msg = ''; undo = []; confirmQuit = false; scrollTo(0, 0); } },
-  goSector: v => { ACT.sector(v); tab = 'base'; },
+  goSector: v => { ACT.sector(v); tab = 'base'; jump = 'sectors'; },
   goOps: () => ACT.tab('ops'),
   goPlat: () => {
     const q = G.platforms(S).filter(w => w.pl.dept === null).sort((a, b) => b.cap - a.cap)[0] || G.platforms(S).sort((a, b) => b.cap - a.cap)[0];
@@ -437,7 +441,18 @@ const ACT = {
 
 document.addEventListener('click', ev => {
   const b = ev.target.closest('button[data-do]');
-  if (b && !b.disabled) { ACT[b.dataset.do](b.dataset.v); update(); return; }
+  if (b && !b.disabled) {
+    // Changing sector must not move the page, even if something above it grows or the page gets shorter.
+    const y = b.dataset.do === 'sector' ? $('sectors').getBoundingClientRect().top : null;
+    if (y !== null) document.body.style.minHeight = `${scrollY + innerHeight}px`;
+    ACT[b.dataset.do](b.dataset.v); update();
+    if (y !== null) {
+      const to = scrollY + $('sectors').getBoundingClientRect().top - y;
+      document.body.style.minHeight = `${to + innerHeight}px`;
+      scrollTo(0, to);
+    }
+    return;
+  }
   if (ev.detail === 0) activate(ev.target); // assistive technology clicks; pointers are handled below
 });
 $('menubox').addEventListener('click', ev => { if (ev.target === ev.currentTarget) ACT.unmenu(); });

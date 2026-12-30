@@ -346,3 +346,17 @@ test('transferring crew fills free beds, then swaps places with the weakest', ()
   G.transfer(S, ids, null);
   assert.equal(G.idle(S).length, S.crew.length);
 });
+
+test('the whole-base estimate matches the real totals once every bed is full', () => {
+  const S = G.newGame(5), s = S.sectors[0];
+  s.vals = [...s.p.sol]; G.checkSector(S, 0);
+  s.plats.forEach((q, i) => G.setDept(S, 0, i, i % 5));
+  const now = G.totals(S), full = G.baseWhenFull(S);
+  assert.ok(full.power > now.power);
+  while (S.crew.length < G.beds(S)) S.crew.push(G.recruit(S));
+  s.plats.forEach((q, i) => G.fill(S, 0, i));
+  const { out, power } = G.totals(S);
+  assert.deepEqual(G.baseWhenFull(S), { out, power });
+  S.crew[0].hurt = 2;
+  assert.deepEqual(G.baseWhenFull(S), { out, power }, 'wounds do not lower the estimate');
+});

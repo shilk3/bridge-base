@@ -210,13 +210,32 @@ export function whenFull(S, s, i, d = s.plats[i].dept) {
   return here.reduce((a, b) => a + b, 0) * (1 + linkRate(S) * matching(s, i, d));
 }
 
+const powerOf = (S, t) => t[0] + Math.round(t[1] / 2) + (has(S, 'suits') ? RULES.suits : 0) + (has(S, 'hover') ? RULES.hover : 0);
+
+// The same for the whole base: every platform with a department full, repaired and healthy.
+// Each idle person fills only one bed.
+export function baseWhenFull(S) {
+  const pool = idle(S), out = [0, 0, 0, 0, 0];
+  for (const { s, i, pl, cap } of platforms(S)) {
+    const d = pl.dept;
+    if (d === null) continue;
+    let sum = pl.crew.reduce((n, id) => n + crewById(S, id).apt[d], 0);
+    for (let n = pl.crew.length; n < cap; n++) {
+      pool.sort((a, b) => b.apt[d] - a.apt[d]);
+      sum += pool.length ? pool.shift().apt[d] : S.crew.reduce((a, c) => a + c.apt[d], 0) / S.crew.length;
+    }
+    out[d] += sum * (1 + linkRate(S) * matching(s, i));
+  }
+  const t = out.map(Math.round);
+  return { out: t, power: powerOf(S, t) };
+}
 export function totals(S) {
   const out = [0, 0, 0, 0, 0];
   for (const q of platforms(S)) if (q.pl.dept !== null) out[q.pl.dept] += output(S, q.s, q.i);
   const t = out.map(Math.round);
   return {
     out: t,
-    power: t[0] + Math.round(t[1] / 2) + (has(S, 'suits') ? RULES.suits : 0) + (has(S, 'hover') ? RULES.hover : 0),
+    power: powerOf(S, t),
     income: RULES.baseFunds + t[3] * RULES.fundsPer,
     scouts: Math.min(RULES.maxScouts, Math.floor(t[1] / RULES.scoutPer)) + (has(S, 'spotter') ? 1 : 0),
     heal: clamp(RULES.healDays - Math.floor(t[4] / RULES.healPer) - (has(S, 'surgeon') ? 1 : 0), 1, RULES.healDays),
