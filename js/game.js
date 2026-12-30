@@ -4,7 +4,7 @@ import { CHAPTERS, SIDE } from './story.js';
 
 export const DEPTS = [
   { id: 'strike', name: 'Strike', does: 'Its output is your operation power.' },
-  { id: 'intel', name: 'Intel', does: 'Finds more and better side operations, and prepares you for attacks.' },
+  { id: 'intel', name: 'Intel', does: 'Collects signals, which raise your Intel. Intel is how many bridges you can plan at once, and it finds more side operations and prepares you for attacks.' },
   { id: 'lab', name: 'Lab', does: 'Its output becomes research every day.' },
   { id: 'supply', name: 'Supply', does: 'Earns funds every day.' },
   { id: 'medical', name: 'Medical', does: 'Gets wounded crew back sooner.' },
@@ -24,7 +24,7 @@ export const RULES = {
   baseFunds: 40, fundsPer: 2, healDays: 4, healPer: 30,
   evenOdds: 0.7, slope: 0.8, minOdds: 0.05, maxOdds: 0.97, hurtOnWin: 0.2,
   minPower: 0.75, easiest: 0.2, 
-  // Undos in an operation, by power compared with its difficulty. Bridges planned at once: planBase, plus 1 for each Intel level.
+  // Undos in an operation, by power compared with its difficulty. Intel, the bridges planned at once, is planBase plus 1 for each level of INTEL.
   undoAt: [[0.75, 1], [1, 3], [1.5, 6]], planBase: 4,
   simShare: 0.5, choices: 80,
   raidFrom: 2, raidEvery: [3, 5], warn: 1,
@@ -55,7 +55,7 @@ export const plotOf = k => CHAPTERS[k].plot;
 export { CHAPTERS };
 export { SIDE };
 
-// What Intel's total output unlocks. Every level reached counts, so the effects add up.
+// What signals (Intel's total output) unlock. Every level reached adds 1 to the Intel number, and its effects.
 const better = { good: 0.15, fog: 0.1 }, betterDoes = 'Better jobs: more well-paid ones, and more with fog';
 export const INTEL = [
   { at: 5, fx: { scouts: 1 }, does: 'One more side operation each day' },
@@ -266,7 +266,7 @@ export function output(S, s, i) {
 
 // What an amount of output is worth in each department, and the words for it.
 export const MAKES = [
-  { per: 1, unit: 'power' }, { per: 1, unit: 'intel' }, { per: 1, unit: 'research', daily: true },
+  { per: 1, unit: 'power' }, { per: 1, unit: 'signals' }, { per: 1, unit: 'research', daily: true },
   { per: RULES.fundsPer, unit: 'funds', daily: true }, { per: 1, unit: 'healing' },
 ];
 export const worth = (d, out) => Math.round(out * MAKES[d].per);
@@ -464,7 +464,8 @@ export const chance = (S, op) => oddsFor(totals(S).power, op.diff);
 export const canLaunch = (S, op) => !op.locked && totals(S).power >= op.diff * RULES.minPower;
 // Planned bridges the player may take back during an operation, and how many they can have planned at once.
 export const undos = (S, op) => RULES.undoAt.reduce((n, [r, v]) => totals(S).power >= op.diff * r ? v : n, RULES.undoAt[0][1]) + bonus(S, 'undos');
-export const planLimit = S => RULES.planBase + intelLevel(totals(S).out[1]);
+export const intelFrom = signals => RULES.planBase + intelLevel(signals);
+export const planLimit = S => intelFrom(totals(S).out[1]);
 
 function note(S, text, good) { S.log.unshift({ day: S.day, text, good }); S.log.length = Math.min(S.log.length, 30); }
 

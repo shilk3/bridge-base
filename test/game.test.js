@@ -546,3 +546,12 @@ test('well-paid jobs need Intel, and pay more for the same work', () => {
   }
   assert.ok(Math.abs(good / jobs - 0.45) < 0.08, `${good} of ${jobs}`);
 });
+
+test('the Intel number is exactly how many bridges can be planned', () => {
+  const S = withIntel(10); // ten signals reach one level
+  assert.equal(G.planLimit(S), 5);
+  assert.equal(G.intelFrom(0), G.RULES.planBase);
+  G.setDept(S, 0, 1, 0); S.crew[1].apt[0] = 6; G.assign(S, 0, 1, S.crew[1].id);
+  G.startOp(S, { kind: 'funds', name: 'Test', reward: 1, n: 10, diff: 1 });
+  assert.equal(S.mission.cap, G.planLimit(S));
+});
