@@ -64,7 +64,7 @@ const mission = power => {
 const place = (S, e, n) => { for (let k = 0; k < n; k++) G.plan(S, e); return G.build(S); };
 // A gap where one bridge is legal but not in the solution.
 const wrongGap = m => m.p.sol.findIndex((v, e) => v === 0 && !m.no.includes(e) && m.p.edges[e].every(i => m.p.isl[i][2] > 0));
-const solve = S => { let r; const { sol } = S.mission.p; sol.forEach((v, e) => { if (v) r = place(S, e, v); }); return r; };
+const solve = S => { let r; S.mission.cap = Math.max(4, S.mission.cap || 0); const { sol } = S.mission.p; sol.forEach((v, e) => { if (v) r = place(S, e, v); }); return r; };
 
 test('solving an operation pays the reward and takes a day', () => {
   const { S } = mission(0.8), funds = S.funds, income = G.totals(S).income;
@@ -82,15 +82,15 @@ test('a wrong bridge does nothing until it is built, then fails the operation', 
 test('power sets the undos, and Intel sets how many bridges can be planned', () => {
   for (const [power, undos] of [[0.8, 1], [1, 3], [1.4, 3], [1.5, 6]]) assert.equal(mission(power).S.mission.undos, undos);
   const { S, op } = mission(1);
-  assert.equal(S.mission.cap, G.RULES.planBase);
+  assert.equal(S.mission.cap, G.planLimit(S));
   S.tech = ['plans'];
   assert.equal(G.undos(S, op), 5);
-  assert.equal(G.planLimit(withIntel(30)), G.RULES.planBase + 3);
+  assert.equal(G.planLimit(withIntel(30)), 4);
 });
 // Two gaps that can both hold a planned bridge.
 const pair = power => {
   for (;;) {
-    const { S } = mission(power), m = S.mission, gaps = m.p.sol.map((v, e) => e).filter(e => m.p.sol[e]);
+    const { S } = mission(power), m = Object.assign(S.mission, { cap: 4 }), gaps = m.p.sol.map((v, e) => e).filter(e => m.p.sol[e]);
     for (const a of gaps) for (const b of gaps) if (a !== b && m.p.edges[a].every(i => m.p.isl[i][2] >= 3) && !m.p.edges[a].some(i => m.p.edges[b].includes(i))) return { S, m, a, b };
   }
 };
@@ -160,7 +160,7 @@ test('an operation launched before the limits gets them when loaded', () => {
   const { S } = mission(1), m = S.mission;
   delete m.undos; delete m.cap; delete m.hot; m.spare = 1; m.misses = 1;
   G.migrate(S);
-  assert.deepEqual([m.undos, m.cap], [3, G.RULES.planBase]);
+  assert.deepEqual([m.undos, m.cap], [3, G.planLimit(S)]);
   assert.ok(solve(S).won);
 });
 test('a plan can cover the whole board if the limit allows', () => {
@@ -548,12 +548,24 @@ test('well-paid jobs need Intel, and pay more for the same work', () => {
 });
 
 test('the Intel number is exactly how many bridges can be planned', () => {
-  const S = withIntel(10); // ten signals reach one level
-  assert.equal(G.planLimit(S), 5);
-  assert.equal(G.intelFrom(0), G.RULES.planBase);
-  G.setDept(S, 0, 1, 0); S.crew[1].apt[0] = 6; G.assign(S, 0, 1, S.crew[1].id);
-  G.startOp(S, { kind: 'funds', name: 'Test', reward: 1, n: 10, diff: 1 });
+  for (const [out, intel] of [[4, 1], [5, 2], [12, 3], [25, 4], [999, 11]]) assert.equal(G.planLimit(withIntel(out)), intel);
+  const { S } = mission(1);
   assert.equal(S.mission.cap, G.planLimit(S));
+  assert.deepEqual([G.intelAt(0), G.intelAt(2.5), G.intelAt(12), G.intelAt(999)], [0, 0.5, 2, 10]);
+});
+test('Intel platforms share out the whole base’s Intel', () => {
+  const S = withIntel(12), s = S.sectors[0], out = i => G.output(S, s, i);
+  assert.equal(G.platWorth(S, s, 0, 1, out(0)), 2);
+  const j = s.plats.findIndex((q, i) => i && G.matching(s, i) === 0 && !s.p.edges.some((e, k) => s.vals[k] && e.includes(0) && e.includes(i)));
+  G.setDept(S, 0, j, 1); S.crew[1].apt[1] = 13; G.assign(S, 0, j, S.crew[1].id);
+  assert.equal(G.planLimit(S), 4);
+  const sum = G.platWorth(S, s, 0, 1, out(0)) + G.platWorth(S, s, j, 1, out(j));
+  assert.ok(sum > 2.79 && sum <= 3.001, String(sum));
+});
+test('with no Intel crew an operation can still be won one bridge at a time', () => {
+  const { S } = mission(1), m = S.mission; m.cap = 1;
+  m.p.sol.forEach((v, e) => { for (let k = 0; k < v; k++) { assert.ok(G.plan(S, e)); G.build(S); } });
+  assert.equal((S.mission?.over && S.mission.over.won) ?? S.report?.won, true);
 });
 
 test('an old report keeps what it showed on the day', () => {

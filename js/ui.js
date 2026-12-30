@@ -77,7 +77,7 @@ function drawBoard(s, k) {
   p.isl.forEach(([x, y, n], i) => {
     const c = count(p, all, i), pl = solved ? s.plats[i] : { dept: null, crew: [] }, cls = held ? i === s.start ? 'from' : i === s.end ? 'to' : held.has(i) ? 'done' : '' : solved ? 'done' : foggy(i) ? 'fog' : c === n ? 'done' : c > n ? 'over' : '';
     const d = pl.dept, on = solved && sel === i, target = solved && G.raidSeen(S) && S.raid.k === k && S.raid.i === i;
-    const label = solved ? `${d === null ? 'Empty platform' : G.DEPTS[d].name}, ${pl.crew.length} of ${n} crew${d === null ? '' : `, makes ${makes(d, G.output(S, s, i))}`}${pl.out ? ', damaged' : ''}${target ? ', attack expected here' : ''}` : `${cls === 'from' ? 'Start, ' : cls === 'to' ? 'Under attack, ' : ''}Platform ${foggy(i) ? 'with a hidden number' : n}, ${c} ${s.plan ? 'built or planned' : 'built'}`;
+    const label = solved ? `${d === null ? 'Empty platform' : G.DEPTS[d].name}, ${pl.crew.length} of ${n} crew${d === null ? '' : `, makes ${makes(d, G.output(S, s, i), s, i)}`}${pl.out ? ', damaged' : ''}${target ? ', attack expected here' : ''}` : `${cls === 'from' ? 'Start, ' : cls === 'to' ? 'Under attack, ' : ''}Platform ${foggy(i) ? 'with a hidden number' : n}, ${c} ${s.plan ? 'built or planned' : 'built'}`;
     g += `<g data-i="${i}" ${solved ? `data-k="i${i}" tabindex="0" role="button"` : 'role="img"'} class="${cls}" aria-label="${label}" transform="translate(${mid(x)} ${mid(y)})">
       <path class="shadow" d="${oct(37)}" transform="translate(9 14)"/><path class="leg" d="${oct(37)}" transform="translate(0 7)"/>
       <path class="deck ${d === null ? '' : 'd' + d}" d="${oct(37)}"/>${solved ? '' : `<path class="rim" d="${oct(30)}"/>`}`;
@@ -86,7 +86,7 @@ function drawBoard(s, k) {
       g += d === null ? `<text class="num" y="13">${n}</text>` : `<g transform="scale(.8)">${ART[d]}</g>`;
     } else g += `<text class="num" y="13">${foggy(i) ? '?' : n}</text>`;
     if (solved && d !== null) {
-      const v = `${G.worth(d, G.output(S, s, i))}`, w = 26 + v.length * 17;
+      const v = `${G.platWorth(S, s, i, d, G.output(S, s, i))}`, w = 26 + v.length * 17;
       g += `<rect class="pill" x="${-w / 2}" y="43" width="${w}" height="30" rx="6"/><text class="made" y="68">${v}</text>`;
     }
     if (pl.out) g += '<path class="broken" d="M-24 -24L24 24M-24 24L24 -24"/>';
@@ -102,7 +102,7 @@ function mini(s) {
   return `<svg viewBox="0 0 ${p.w * C} ${p.h * C}" aria-hidden="true">${lines}${p.isl.map((q, i) => `<circle cx="${mid(q[0])}" cy="${mid(q[1])}" r="38" fill="#f0602b" class="${s.plats[i].dept === null ? '' : 'd' + s.plats[i].dept}"/>`).join('')}</svg>`;
 }
 
-const WHY = { full: m => `Your plan is full at ${m.cap} bridges. Build some before you plan more.`, undos: () => 'You have no undos left, so planned bridges have to stay.' };
+const WHY = { full: m => `Your plan is full at ${some(m.cap, 'bridge')}. Build some before you plan more.`, undos: () => 'You have no undos left, so planned bridges have to stay.' };
 
 const report = () => S.mission?.over || S.report;
 
@@ -181,26 +181,26 @@ const meter = (n, of) => `<span class="meter" role="img" aria-label="${n} of ${o
 const blank = '<span class="blank"></span>';
 
 // What all the sectors make together. Tapping a department lists its crew.
+const planText = () => G.planLimit(S) > 1 ? `${G.planLimit(S)} bridges at once` : 'one bridge at a time';
+const toNext = () => Math.floor(G.intelAt(G.totals(S).out[1]) % 1 * 100);
 function whole() {
   const t = G.totals(S), full = G.baseWhenFull(S), all = G.platforms(S), posted = all.filter(q => q.pl.dept !== null);
   const topped = posted.every(q => q.pl.crew.length === q.cap && !q.pl.out && !q.pl.crew.some(id => G.crewById(S, id).hurt));
-  // Intel shows the number that counts in play, with the signals behind it underneath.
-  const next = G.INTEL[G.intelLevel(t.out[1])];
+  const lvl = G.planLimit(S), up = G.INTEL[G.intelLevel(t.out[1])], fullLvl = G.intelFrom(full.out[1]);
   const row = (d, name, value) => {
     const q = all.filter(w => w.pl.dept === d), ids = q.flatMap(w => w.pl.crew), cap = q.reduce((n, w) => n + w.cap, 0);
     if (d === null && !q.length) return '';
-    const inner = `${d === null ? blank : icon(d)}<span><b>${name}</b> <small>${q.length ? `${ids.length} of ${cap} crew` : 'No platforms'}</small>${boxes(ids, cap)}</span><span><b>${value}</b>${d === null || !q.length ? '' : `<br><small>${ids.length === cap && full.out[d] === t.out[d] ? 'Full' : `about ${d === 1 ? G.intelFrom(full.out[1]) : G.worth(d, full.out[d])} when full`}</small>`}</span>`;
+    const inner = `${d === null ? blank : icon(d)}<span><b>${name}</b> <small>${q.length ? `${ids.length} of ${cap} crew` : 'No platforms'}</small>${boxes(ids, cap)}</span><span><b>${value}</b>${d === null || !q.length ? '' : `<br><small>${ids.length === cap && full.out[d] === t.out[d] ? 'Full' : d === 1 && fullLvl === lvl ? `still ${lvl} when full` : `about ${d === 1 ? fullLvl : G.worth(d, full.out[d])} when full`}</small>`}</span>`;
     return d === null ? `<div>${inner}</div>` : `<button data-k="w${d}" data-do="crewOf" data-v="${d}">${inner}</button>`;
   };
-  const lvl = G.intelLevel(t.out[1]), up = G.INTEL[lvl];
   return `<section class="whole"><h2>Whole base</h2>
     <div class="levels two"><div class="now"><span>Power now</span><b>${t.power}</b></div><div><span>Power with full crew</span><b>${topped ? '' : 'about '}${full.power}</b></div></div>
-    <div class="plats">${G.DEPTS.map((d, i) => row(i, d.name, i === 1 ? `Intel ${G.planLimit(S)}</b><br><small>${t.out[1]}${next ? ` of ${next.at}` : ''} signals</small><b>` : makes(i, t.out[i]))).join('')}${row(null, 'No department', 'Nothing')}</div>
-    <p class="muted"><b>Intel ${G.planLimit(S)}</b> lets you plan ${G.planLimit(S)} bridges at once. ${up ? `${up.at - t.out[1]} more signals raise it to ${G.planLimit(S) + 1}, which also brings: ${up.does[0].toLowerCase() + up.does.slice(1)}.` : 'That is as high as it goes.'}</p>
+    <div class="plats">${G.DEPTS.map((d, i) => row(i, d.name, i === 1 ? `Intel ${lvl}</b>${up ? `<span class="toward"><i style="width:${toNext()}%"></i></span>` : ''}<b>` : makes(i, t.out[i]))).join('')}${row(null, 'No department', 'Nothing')}</div>
+    <p class="muted"><b>Intel ${lvl}</b> lets you plan ${planText()}. ${up ? `You are ${toNext()}% of the way to Intel ${lvl + 1}, which also brings: ${up.does[0].toLowerCase() + up.does.slice(1)}.` : 'That is as high as it goes.'}</p>
     <p class="muted">You also get ${G.RULES.baseFunds} funds a day. Wounds take ${t.heal} day${t.heal > 1 ? 's' : ''} to heal.</p></section>`;
 }
 
-const makes = (d, out) => `${G.worth(d, out)} ${G.MAKES[d].unit}${G.MAKES[d].daily ? ' a day' : ''}`;
+const makes = (d, out, s, i) => `${s ? G.platWorth(S, s, i, d, out) : G.worth(d, out)} ${G.MAKES[d].unit}${G.MAKES[d].daily ? ' a day' : ''}`;
 
 // An operation at a glance: size, difficulty for your power, and reward.
 const box = (cls, label, value, more) => `<div class="${cls}"><span>${label}</span><b>${value}</b><small>${more}</small></div>`;
@@ -225,9 +225,9 @@ function raidFacts(o) {
 
 // Every Intel level, and which ones the whole base has reached.
 function ladder() {
-  const out = G.totals(S).out[1], lvl = G.intelLevel(out);
-  return `<h3>Your Intel is ${G.planLimit(S)}</h3><p>You can plan ${G.planLimit(S)} bridges at once in an operation. All your Intel platforms together collect ${out} signals, and more signals raise your Intel. Each step also adds something:</p>
-    <ul class="ladder">${G.INTEL.map((l, i) => `<li class="${i < lvl ? 'on' : i === lvl ? 'next' : ''}"><b>${G.RULES.planBase + 1 + i}</b><span>${l.does}</span><i>${i < lvl ? 'Active' : `${l.at} signals`}</i></li>`).join('')}</ul>`;
+  const lvl = G.intelLevel(G.totals(S).out[1]);
+  return `<h3>Your Intel is ${G.planLimit(S)}</h3><p>You can plan ${planText()} in an operation. You always have ${G.RULES.baseIntel}, and your Intel crew add the rest. More of them, and better grades, raise it. Each point also adds something:</p>
+    <ul class="ladder">${G.INTEL.map((l, i) => `<li class="${i < lvl ? 'on' : i === lvl ? 'next' : ''}"><b>${G.RULES.baseIntel + 1 + i}</b><span>${l.does}</span><i>${i < lvl ? 'Active' : i === lvl ? `${toNext()}% there` : ''}</i></li>`).join('')}</ul>`;
 }
 
 // Details of the platform selected on the sea chart. Sits under the chart, apart from the base-wide tabs.
@@ -241,13 +241,13 @@ function platCard() {
     ${boxes(pl.crew, cap)}
     ${pl.out ? `<div class="alarm"><h3>Damaged</h3><p>Repairs take ${pl.out} more day${pl.out > 1 ? 's' : ''}. Until then this platform makes nothing.</p></div>` : ''}
     ${d === null ? `<p>Room for ${cap} crew. Choose a department. The figures show what it would make here when full.</p>` : `<p>${G.DEPTS[d].does}</p>
-    <div class="levels"><div><span>Empty</span><b>0</b></div><div class="now"><span>Now, ${n} of ${cap} crew</span><b>${makes(d, G.output(S, s, sel))}</b></div><div><span>Full, ${cap} crew</span><b>${n === cap && !hurt && !pl.out ? '' : 'about '}${makes(d, G.whenFull(S, s, sel))}</b></div></div>
+    <div class="levels"><div><span>Empty</span><b>0</b></div><div class="now"><span>Now, ${n} of ${cap} crew</span><b>${makes(d, G.output(S, s, sel), s, sel)}</b></div><div><span>Full, ${cap} crew</span><b>${n === cap && !hurt && !pl.out ? '' : 'about '}${makes(d, G.whenFull(S, s, sel), s, sel)}</b></div></div>
     ${hurt ? `<p>${hurt} of the crew here ${hurt > 1 ? 'are' : 'is'} wounded and making nothing until they heal.</p>` : ''}
     <p class="muted">${m ? `Includes +${m * gain}% from ${m} bridge${m > 1 ? 's' : ''} to other ${G.DEPTS[d].name} platforms.` : `Make a platform next to this one ${G.DEPTS[d].name} too, and each bridge between them adds ${gain}% to both.`}</p>
     <div class="acts"><button class="go" data-k="fill" data-do="fill" ${idle.length && n < cap ? '' : 'disabled'}>${n === cap ? 'Full' : idle.length ? 'Fill with best fit' : 'No idle crew'}</button><button data-k="manual" data-do="manual" aria-expanded="${manual}">${manual ? 'Hide crew' : 'Choose crew'}</button><button data-k="close" data-do="dept" data-v="">Clear platform</button></div>
     ${manual ? `${n ? `<h3>Stationed here</h3><ul class="crew">${crewHead}${pl.crew.map(id => crewRow(G.crewById(S, id), `<button data-k="u${id}" data-do="out" data-v="${id}">Recall</button>`)).join('')}</ul>` : ''}
     <h3>In barracks</h3>${idle.length ? `<ul class="crew scrolls" data-s="idle">${crewHead}${idle.map(c => crewRow(c, `<button data-k="a${c.id}" data-do="in" data-v="${c.id}" ${n < cap ? '' : 'disabled'}>Send</button>`)).join('')}</ul>` : '<p class="muted">Everyone has a post. Recall someone from another platform to move them here.</p>'}` : ''}<h3>Change department</h3>`}
-    <div class="depts">${G.DEPTS.map((q, i) => `<button class="bd${i}" data-k="d${i}" data-do="dept" data-v="${i}" aria-pressed="${d === i}">${icon(i)}<b>${q.name}</b><span>${G.worth(i, G.whenFull(S, s, sel, i))} ${G.MAKES[i].unit}</span></button>`).join('')}</div>
+    <div class="depts">${G.DEPTS.map((q, i) => `<button class="bd${i}" data-k="d${i}" data-do="dept" data-v="${i}" aria-pressed="${d === i}">${icon(i)}<b>${q.name}</b><span>${G.platWorth(S, s, sel, i, G.whenFull(S, s, sel, i))} ${G.MAKES[i].unit}</span></button>`).join('')}</div>
     ${d === null ? '' : '<p class="muted">Figures show what each would make here when full.</p>'}${d === 1 ? ladder() : ''}</div>`;
 }
 
@@ -265,7 +265,7 @@ const PANELS = {
     const full = G.beds(S) + G.barracks(S) - S.crew.length;
     if (G.raidDue(S)) { const o = G.raidOp(S); return `<h2>Under attack</h2><p><b>${o.name}.</b> You can’t launch anything else until you have dealt with this.</p>${raidFacts(o)}<p class="muted">You can still move crew first.</p><div class="acts"><button class="go" data-k="defend" data-do="defend">Defend</button></div>${postButton()}`; }
     const warn = G.raidSeen(S) ? `<div class="alarm"><h3>Attack expected ${soon()}</h3><p>The target is ${S.sectors[S.raid.k].plats[S.raid.i].dept === null ? 'an empty platform' : G.DEPTS[S.sectors[S.raid.k].plats[S.raid.i].dept].name} at ${G.SECTORS[S.raid.k].name}. ${G.totals(S).power < G.raidOp(S).diff ? `More power gives you more spare moves, up to ${Math.ceil(G.raidOp(S).diff * G.RULES.raidSteps.at(-1))}.` : 'Your power is good for the defence.'}</p></div>` : '';
-    return `<h2>Campaign</h2>${warn}${stepList()}<div class="facts pairs">${box('', '⚡ Power', G.totals(S).power, 'more power, more undos')}${box('', '📡 Intel', G.planLimit(S), 'bridges you can plan at once')}</div><p class="muted">${full > 0 ? `You have room for ${full} more crew.` : 'You have no room for recruits.'}</p>
+    return `<h2>Campaign</h2>${warn}${stepList()}<div class="facts pairs">${box('', '⚡ Power', G.totals(S).power, 'more power, more undos')}${box('', '📡 Intel', G.planLimit(S), `plan ${planText()}`)}</div><p class="muted">${full > 0 ? `You have room for ${full} more crew.` : 'You have no room for recruits.'}</p>
       ${postButton()}${r ? `<div class="acts"><button class="go" data-k="strike" data-do="strike">Move ${r.moves.length} crew to Strike</button></div><p class="muted">Strike has empty beds. This raises your power from ${G.totals(S).power} to ${r.power}, ${r.enough ? 'enough to launch' : `but you will still need ${r.need} for`} “${r.op.name}”.</p>` : ''}
       ${heal ? `<div class="acts"><button class="${G.canLaunchAny(S) ? '' : 'go'}" data-k="heal" data-do="heal">Rest ${heal} day${heal > 1 ? 's' : ''} until Strike recovers</button></div>` : ''}
       ${st ? `<h2 class="band">Story operation ${st.i + 1} of ${st.of}</h2>${st.locked ? `<div class="lock"><b>Win ${wins(st.locked)} to unlock this</b>${meter(S.side, G.storyNeed(S))}</div>` : ''}<ul class="list">${row(st, 'story')}</ul>` : ''}
@@ -283,7 +283,7 @@ const PANELS = {
     return `${base}${s ? `<h2>${G.SECTORS[view].name} platforms</h2><p class="muted">Each box is a bed. Tap a platform to change its department or crew.</p>
       <div class="plats">${s.plats.map((pl, i) => {
         const d = pl.dept, cap = s.p.isl[i][2];
-        return `<button data-k="p${view}-${i}" data-do="show" data-v="${view}-${i}" aria-pressed="${sel === i}">${d === null ? blank : icon(d)}<span><b>${d === null ? 'No department' : G.DEPTS[d].name}</b> <small>${pl.crew.length} of ${cap} crew</small>${boxes(pl.crew, cap)}</span><span>${d === null ? 'Nothing' : `<b>${pl.out ? 'Damaged' : makes(d, G.output(S, s, i))}</b><br><small>${pl.crew.length < cap || pl.out ? `about ${G.worth(d, G.whenFull(S, s, i))} when full` : 'Full'}</small>`}</span></button>`;
+        return `<button data-k="p${view}-${i}" data-do="show" data-v="${view}-${i}" aria-pressed="${sel === i}">${d === null ? blank : icon(d)}<span><b>${d === null ? 'No department' : G.DEPTS[d].name}</b> <small>${pl.crew.length} of ${cap} crew</small>${boxes(pl.crew, cap)}</span><span>${d === null ? 'Nothing' : `<b>${pl.out ? 'Damaged' : makes(d, G.output(S, s, i), s, i)}</b><br><small>${pl.crew.length < cap || pl.out ? `about ${G.platWorth(S, s, i, d, G.whenFull(S, s, i))} when full` : 'Full'}</small>`}</span></button>`;
       }).join('')}</div>` : ''}`;
   },
   crew() {
@@ -318,7 +318,7 @@ const raidBrief = m => `<h2>${m.op.name}</h2><p><b>Reach the red platform before
 
 const briefing = m => m.raid ? raidBrief(m) : `<h2>${m.op.name}</h2>${m.op.text ? `<p>${m.op.text}</p>` : ''}
   <p><b>One wrong bridge fails the operation.</b> Built bridges are final.</p>
-  <ul><li>Tap gaps, or drag between platforms, to plan bridges in yellow, anywhere on the board. Your Intel of ${m.cap} means you can plan ${m.cap} at once, so build some to make room for more.</li><li>Go again for two bridges, then for a cross that notes “no bridge here”, then to clear it.</li><li>Taking away a planned bridge uses an undo. Your power decides how many you get. Changing the gap you have just tapped is free until you touch another one, and so are crosses.</li><li>Press Build to commit the whole plan.</li>${m.p.fog?.length ? '<li>Fog hides the number on some platforms, marked “?”. Each still has a number of its own, and the rest of the board is enough to work out every bridge.</li>' : ''}</ul>
+  <ul><li>Tap gaps, or drag between platforms, to plan bridges in yellow, anywhere on the board. ${m.cap > 1 ? `You can plan ${m.cap} at once, so build some to make room for more.` : 'You can plan one at a time, so build it before you plan the next.'}</li><li>Go again for two bridges, then for a cross that notes “no bridge here”, then to clear it.</li><li>Taking away a planned bridge uses an undo. Your power decides how many you get. Changing the gap you have just tapped is free until you touch another one, and so are crosses.</li><li>Press Build to commit the whole plan.</li>${m.p.fog?.length ? '<li>Fog hides the number on some platforms, marked “?”. Each still has a number of its own, and the rest of the board is enough to work out every bridge.</li>' : ''}</ul>
   <p class="muted">Giving up counts as a failure. You can close the game and come back to this.</p>`;
 
 function render() {

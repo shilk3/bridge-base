@@ -4,7 +4,7 @@ import { CHAPTERS, SIDE } from './story.js';
 
 export const DEPTS = [
   { id: 'strike', name: 'Strike', does: 'Its output is your operation power.' },
-  { id: 'intel', name: 'Intel', does: 'Collects signals, which raise your Intel. Intel is how many bridges you can plan at once, and it finds more side operations and prepares you for attacks.' },
+  { id: 'intel', name: 'Intel', does: 'Raises your Intel, which is how many bridges you can plan at once. It also finds more side operations and prepares you for attacks.' },
   { id: 'lab', name: 'Lab', does: 'Its output becomes research every day.' },
   { id: 'supply', name: 'Supply', does: 'Earns funds every day.' },
   { id: 'medical', name: 'Medical', does: 'Gets wounded crew back sooner.' },
@@ -24,8 +24,8 @@ export const RULES = {
   baseFunds: 40, fundsPer: 2, healDays: 4, healPer: 30,
   evenOdds: 0.7, slope: 0.8, minOdds: 0.05, maxOdds: 0.97, hurtOnWin: 0.2,
   minPower: 0.75, easiest: 0.2, 
-  // Undos in an operation, by power compared with its difficulty. Intel, the bridges planned at once, is planBase plus 1 for each level of INTEL.
-  undoAt: [[0.75, 1], [1, 3], [1.5, 6]], planBase: 4,
+  // Undos in an operation, by power compared with its difficulty. Intel is the number of bridges planned at once: baseIntel, which everyone has, plus what the crew add.
+  undoAt: [[0.75, 1], [1, 3], [1.5, 6]], baseIntel: 1,
   simShare: 0.5, choices: 80,
   raidFrom: 2, raidEvery: [3, 5], warn: 1,
   raidDiff: 0.7, raidMoves: 1, raidSteps: [0.75, 1, 1.5], raidOut: 3,
@@ -55,7 +55,7 @@ export const plotOf = k => CHAPTERS[k].plot;
 export { CHAPTERS };
 export { SIDE };
 
-// What signals (Intel's total output) unlock. Every level reached adds 1 to the Intel number, and its effects.
+// What Intel platforms' total output has to reach for each point of Intel added. Every point also adds its effects.
 const better = { good: 0.15, fog: 0.1 }, betterDoes = 'Better jobs: more well-paid ones, and more with fog';
 export const INTEL = [
   { at: 5, fx: { scouts: 1 }, does: 'One more side operation each day' },
@@ -266,10 +266,21 @@ export function output(S, s, i) {
 
 // What an amount of output is worth in each department, and the words for it.
 export const MAKES = [
-  { per: 1, unit: 'power' }, { per: 1, unit: 'signals' }, { per: 1, unit: 'research', daily: true },
+  { per: 1, unit: 'power' }, { per: 1, unit: 'intel' }, { per: 1, unit: 'research', daily: true },
   { per: RULES.fundsPer, unit: 'funds', daily: true }, { per: 1, unit: 'healing' },
 ];
 export const worth = (d, out) => Math.round(out * MAKES[d].per);
+// The Intel that crew add, with its part of the way to the next point, such as 2.3.
+export function intelAt(out) {
+  const n = intelLevel(out), from = n ? INTEL[n - 1].at : 0;
+  return n === INTEL.length ? n : n + (out - from) / (INTEL[n].at - from);
+}
+// What a platform is worth if it makes out in department d. For Intel that is its share of what the whole crew add.
+export function platWorth(S, s, i, d, out) {
+  if (d !== 1) return worth(d, out);
+  const all = totals(S).out[1] - (s.plats[i].dept === 1 ? output(S, s, i) : 0) + out;
+  return out > 0 ? Math.floor(intelAt(all) * out / all * 10 + 1e-6) / 10 : 0;
+}
 
 // What a platform would make with every bed full and nobody wounded, as department d.
 // Empty beds are filled with the best idle crew, then with people of average skill.
@@ -464,7 +475,7 @@ export const chance = (S, op) => oddsFor(totals(S).power, op.diff);
 export const canLaunch = (S, op) => !op.locked && totals(S).power >= op.diff * RULES.minPower;
 // Planned bridges the player may take back during an operation, and how many they can have planned at once.
 export const undos = (S, op) => RULES.undoAt.reduce((n, [r, v]) => totals(S).power >= op.diff * r ? v : n, RULES.undoAt[0][1]) + bonus(S, 'undos');
-export const intelFrom = signals => RULES.planBase + intelLevel(signals);
+export const intelFrom = out => RULES.baseIntel + intelLevel(out);
 export const planLimit = S => intelFrom(totals(S).out[1]);
 
 // report is what an operation's own report showed, so it can be opened again later.
