@@ -1,71 +1,85 @@
 // Campaign rules: crew, departments, operations, research. No DOM.
 import { blocked, count, generate, links, reach, status } from './puzzle.js';
+import { CHAPTERS, SIDE } from './story.js';
 
 export const DEPTS = [
   { id: 'strike', name: 'Strike', does: 'Adds its full output to operation power.' },
   { id: 'intel', name: 'Intel', does: 'Adds half its output to power, scouts extra side operations and spots attacks sooner.' },
   { id: 'lab', name: 'Lab', does: 'Its output becomes research every day.' },
-  { id: 'supply', name: 'Supply', does: 'Earns 5 funds a day for each point of output.' },
+  { id: 'supply', name: 'Supply', does: 'Earns funds every day.' },
   { id: 'medical', name: 'Medical', does: 'Gets wounded crew back sooner.' },
 ];
 // Numbers shared by the rules and handbook.html.
 export const RULES = {
-  startFunds: 150, startCrew: 6, volunteers: 1,
-  link: 0.15, trussLink: 0.25, barracks: 8, bunks: 16,
-  baseFunds: 40, fundsPer: 5, scoutPer: 25, maxScouts: 3, healDays: 4, healPer: 10,
+  startFunds: 150, startCrew: 6, settlers: 1, passage: 50,
+  link: 0.15, barracks: 8,
+  // Points of experience to go from E to D, D to C and so on up to S.
+  grow: [0, 8, 16, 28, 45, 70],
+  // Side operations to win before each story operation, by sector. A simulated win counts for simWin.
+  sideNeed: [3, 3, 4, 5, 5, 5, 6], simWin: 0.5,
+  baseFunds: 40, fundsPer: 2, scoutPer: 60, maxScouts: 3, healDays: 4, healPer: 30,
   evenOdds: 0.7, slope: 0.8, minOdds: 0.05, maxOdds: 0.97, hurtOnWin: 0.2,
   minPower: 0.75, easiest: 0.2, spareAt: [1, 1.5], simShare: 0.5, choices: 80,
-  raidFrom: 2, raidEvery: [4, 6], warn: 1, warnPer: 30, maxExtraWarn: 2,
+  raidFrom: 2, raidEvery: [3, 5], warn: 1, warnPer: 50, maxExtraWarn: 2,
   raidDiff: 0.7, raidMoves: 1, raidSteps: [0.75, 1, 1.5], raidOut: 3,
-  suits: 8, hover: 35, sideMin: 0.45, sideMax: 0.95,
+  sideMin: 0.45, sideMax: 0.95,
 };
 export const oddsFor = (power, diff) => clamp(RULES.evenOdds + (power / diff - 1) * RULES.slope, RULES.minOdds, RULES.maxOdds);
-export const storyReward = n => ({ reward: 5 + n * 3, cash: 150 + n * 150 });
-// Side operation pay after n story wins; f is how hard the job is, from sideMin to sideMax.
-export const sideReward = (kind, n, f) => kind === 'funds' ? Math.round((110 + 95 * n) * (0.6 + f) / 10) * 10
-  : kind === 'crew' ? 4 + n * 2 + (f > 0.7 ? 1 : 0)
-  : Math.round((14 + 14 * n) * (0.6 + f));
+// Rewards and sizes grow with t, the campaign's progress: story wins divided by the ten in each sector, so 0 to 7.
+export const storyReward = (t, finale) => ({ reward: finale ? 3 : 1, cash: Math.round((100 + 150 * t) / 10) * 10 * (finale ? 3 : 1) });
+// Side operation pay. f is how hard the job is, from sideMin to sideMax.
+export const sideReward = (kind, t, f) => kind === 'funds' ? Math.round((110 + 95 * t + 25 * t * t) * (0.6 + f) / 10) * 10
+  : kind === 'crew' ? 1 + Math.floor(t / 2) + (f > 0.7 ? 1 : 0)
+  : Math.round((14 + 14 * t + 4 * t * t) * (0.6 + f));
 
 export const GRADES = ' EDCBAS';
 
+// diff is how hard the first and last story operations of the sector are.
 export const SECTORS = [
-  { name: 'Anchor Shoal', n: 7, cost: 0 },
-  { name: 'Gannet Reach', n: 10, cost: 250 },
-  { name: 'Long Bank', n: 13, cost: 600 },
-  { name: 'Copper Deep', n: 16, cost: 1200 },
-  { name: 'The Narrows', n: 19, cost: 2000 },
-  { name: 'Storm Shelf', n: 23, cost: 3000 },
-  { name: 'Far Light', n: 28, cost: 4200 },
+  { name: 'Anchor Shoal', n: 7, cost: 0, diff: [15, 33] },
+  { name: 'Gannet Reach', n: 10, cost: 5500, diff: [53, 93] },
+  { name: 'Long Bank', n: 13, cost: 14000, diff: [140, 210] },
+  { name: 'Copper Deep', n: 16, cost: 24000, diff: [270, 330] },
+  { name: 'The Narrows', n: 19, cost: 43000, diff: [440, 550] },
+  { name: 'Storm Shelf', n: 23, cost: 54000, diff: [680, 750] },
+  { name: 'Far Light', n: 28, cost: 73000, diff: [960, 1130] },
 ];
+export const PER = CHAPTERS[0].ops.length; // story operations in each sector
+export const plotOf = k => CHAPTERS[k].plot;
+export const STORY = CHAPTERS.flatMap(({ ops }, k) => ops.map(([name, text], i) => {
+  const [a, b] = SECTORS[k].diff;
+  return { name, text, k, i, finale: i === PER - 1, diff: Math.round(a + (b - a) * i / (PER - 1)) };
+}));
+export { SIDE };
 
-export const STORY = [
-  { name: 'Cut the tow line', diff: 16, text: 'The Corrigan Line is dragging a seized rig past the shoal. Free it and its crew.' },
-  { name: 'Borrow a lighthouse', diff: 34, text: 'Corrigan patrols steer by one light. Hold it for a night and send them the long way round.' },
-  { name: 'The quiet harbour', diff: 80, text: 'Dock workers want out of their contracts. Slip in without lights and bring them home.' },
-  { name: 'Sink the ledger', diff: 150, text: 'Every debt in the strait is written in one floating office. Make it stop floating.' },
-  { name: 'Hold the Narrows', diff: 250, text: 'Corrigan is sending a convoy straight through your new bridges. Turn it around.' },
-  { name: 'Eye of the storm', diff: 380, text: 'Their flagship is hiding in bad weather. So can you.' },
-  { name: 'Open water', diff: 540, text: 'One last blockade stands across the strait. Break it, and the sea belongs to nobody again.' },
-];
-
+// Each upgrade adds its fx to the running totals that bonus() reads.
 export const TECH = [
-  { id: 'suits', name: 'Night suits', rp: 25, does: '+8 operation power' },
-  { id: 'spotter', name: 'Spotter planes', rp: 40, does: 'One more side operation to choose from each day' },
-  { id: 'bunks', name: 'Double bunks', rp: 60, does: 'Barracks hold 16 instead of 8' },
-  { id: 'truss', name: 'Steel trusses', rp: 110, does: 'Each link between matching departments gives 25% instead of 15%' },
-  { id: 'radio', name: 'Pirate radio', rp: 160, does: 'One more recruit from every success' },
-  { id: 'surgeon', name: 'Field surgeons', rp: 220, does: 'Wounds heal 1 day sooner' },
-  { id: 'hover', name: 'Armoured hovercraft', rp: 380, does: '+35 operation power' },
+  { id: 'suits', name: 'Night suits', rp: 40, fx: { power: 8 }, does: '+8 operation power' },
+  { id: 'spotter', name: 'Spotter planes', rp: 80, fx: { scouts: 1 }, does: 'One more side operation to choose from each day' },
+  { id: 'bunks', name: 'Double bunks', rp: 130, fx: { barracks: 8 }, does: 'Barracks hold 8 more crew' },
+  { id: 'nets', name: 'Salvage nets', rp: 200, fx: { supply: 0.1 }, does: 'Supply platforms make 10% more' },
+  { id: 'manual', name: 'Drill manual', rp: 300, fx: { train: 0.25 }, does: 'Crew gain experience 25% faster' },
+  { id: 'truss', name: 'Steel trusses', rp: 420, fx: { link: 0.1 }, does: 'Each bridge between matching departments adds 10 points more' },
+  { id: 'engines', name: 'Quiet engines', rp: 560, fx: { strike: 0.05 }, does: 'Strike platforms make 5% more' },
+  { id: 'radio', name: 'Pirate radio', rp: 720, fx: { recruits: 1 }, does: 'One more recruit from every recruiting job' },
+  { id: 'lights', name: 'Searchlights', rp: 900, fx: { raidMoves: 1 }, does: 'One more spare move in every attack' },
+  { id: 'surgeon', name: 'Field surgeons', rp: 1100, fx: { heal: 1 }, does: 'Wounds heal 1 day sooner' },
+  { id: 'press', name: 'Printing press', rp: 1350, fx: { lab: 0.15 }, does: 'Lab platforms make 15% more' },
+  { id: 'hover', name: 'Armoured hovercraft', rp: 1650, fx: { power: 35 }, does: '+35 operation power' },
+  { id: 'sonar', name: 'Deep sonar', rp: 2000, fx: { warn: 1 }, does: 'Spot attacks 1 day sooner' },
+  { id: 'cranes', name: 'Cargo cranes', rp: 2400, fx: { supply: 0.15 }, does: 'Supply platforms make 15% more' },
+  { id: 'academy', name: 'Floating academy', rp: 3400, fx: { train: 0.35 }, does: 'Crew gain experience another 35% faster' },
+  { id: 'exam', name: 'Entrance exam', rp: 4200, fx: { talent: 1 }, does: 'New recruits are one grade better at their best skill' },
+  { id: 'hammocks', name: 'Hammock deck', rp: 5200, fx: { barracks: 12 }, does: 'Barracks hold 12 more crew' },
+  { id: 'armour', name: 'Ceramic armour', rp: 6400, fx: { strike: 0.08 }, does: 'Strike platforms make 8% more' },
+  { id: 'cables', name: 'Suspension cables', rp: 8000, fx: { link: 0.1 }, does: 'Each bridge between matching departments adds another 10 points' },
+  { id: 'decoys', name: 'Decoy boats', rp: 10000, fx: { raidMoves: 1 }, does: 'Another spare move in every attack' },
+  { id: 'medics', name: 'Medics aboard', rp: 12500, fx: { safe: 1 }, does: 'Mistakes in an operation you win no longer wound anyone' },
+  { id: 'flagship', name: 'A flagship of your own', rp: 15500, fx: { power: 120 }, does: '+120 operation power' },
+  { id: 'plans', name: 'Backup plans', rp: 19000, fx: { spare: 1 }, does: 'Survive one more mistake in every operation' },
+  { id: 'tower', name: 'Signal tower', rp: 24000, fx: { intel: 0.2, strike: 0.1 }, does: 'Strike platforms make 10% more, and Intel 20% more' },
 ];
 
-const SIDE = {
-  funds: ['Raid a payroll boat', 'Escort a trawler fleet', 'Salvage a sunken freighter', 'Sell weather reports',
-    'Tow a stranded tanker', 'Auction a seized yacht', 'Guard a pearl harvest', 'Deliver medicine by night', 'Win a smugglers’ regatta', 'Ransom a cargo of rum'],
-  crew: ['Free a prison hulk', 'Rescue a drifting lifeboat', 'Poach a Corrigan crew', 'Meet volunteers at dawn',
-    'Empty a debtors’ dock', 'Pick up a lighthouse crew', 'Break a press gang', 'Hire a retired captain', 'Find a lost diving team', 'Shelter a striking crew'],
-  rp: ['Photograph a prototype', 'Recover a lost torpedo', 'Copy the shipyard plans', 'Tap an undersea cable',
-    'Borrow a radar manual', 'Raise a sunken laboratory', 'Follow a test submarine', 'Decode a signal buoy', 'Interview a defector', 'Chart a hidden trench'],
-};
 const FIRST = `Copper Quiet Salt Lucky Iron Velvet Crooked Early Tin Amber Stubborn Paper Silver Rusty Polite Midnight Loud Gentle
 Brass Hollow Sunday Crimson Frosty Clever Drowsy Electric Feral Golden Humble Indigo Jolly Lonesome Marble Nimble Odd Patient
 Reckless Scarlet Thunder Umber Vagrant Wandering Wooden Zesty Ashen Bitter Cobalt Dapper Emerald Faded Grumpy Hasty Ivory Jagged
@@ -96,13 +110,14 @@ function newName(names) {
 }
 
 export function recruit(S) {
-  const ceil = 2.2 + S.story * 0.35, star = Math.floor(Math.random() * 5);
+  const ceil = 2.2 + tier(S) * 0.35, star = Math.floor(Math.random() * 5);
   const apt = DEPTS.map((_, d) => clamp(Math.round(0.6 + Math.random() * ceil + (d === star ? 1.4 : 0)), 1, 6));
-  return { id: S.nextId++, name: newName(S.crew.map(c => c.name)), apt, hurt: 0 };
+  if (bonus(S, 'talent')) { const top = apt.indexOf(Math.max(...apt)); apt[top] = Math.min(6, apt[top] + bonus(S, 'talent')); }
+  return { id: S.nextId++, name: newName(S.crew.map(c => c.name)), apt, hurt: 0, xp: 0 };
 }
 
 export function newGame(seed = Math.floor(Math.random() * 1e9)) {
-  const S = { v: 1, renamed: true, seed, day: 1, funds: RULES.startFunds, rp: 0, story: 0, won: false, sectors: [], crew: [], tech: [], ops: [], mission: null, report: null, raid: null, log: [], nextId: 1 };
+  const S = { v: 2, seed, day: 1, funds: RULES.startFunds, rp: 0, story: 0, side: 0, recent: [], won: false, sectors: [], crew: [], tech: [], ops: [], mission: null, report: null, raid: null, log: [], nextId: 1 };
   for (let i = 0; i < RULES.startCrew; i++) S.crew.push(recruit(S));
   // Guarantee a playable opening: two people who can fight.
   S.crew[0].apt[0] = 4; S.crew[1].apt[0] = 3;
@@ -118,55 +133,29 @@ export const gridFor = n => {
 };
 export const puzzleOf = (n, seed) => generate(...gridFor(n), n, seed, RULES.choices);
 
-// Bring a save from an older version up to date.
 // A save as text that can be copied to another browser or icon, and back. readSave returns null for anything else.
 export const saveCode = S => {
   let raw = '';
   for (const b of new TextEncoder().encode(JSON.stringify(S))) raw += String.fromCharCode(b);
-  return `BB1:${btoa(raw)}`;
+  return `BB2:${btoa(raw)}`;
 };
 export function readSave(code) {
   try {
-    const raw = atob(code.replace(/\s+/g, '').replace(/^BB1:/, ''));
+    const raw = atob(code.replace(/\s+/g, '').replace(/^BB2:/, ''));
     const S = JSON.parse(new TextDecoder().decode(Uint8Array.from(raw, c => c.charCodeAt(0))));
     // Text from a save is drawn as HTML, and the game's own never has these characters.
     const clean = v => typeof v === 'string' ? !/[<>"&]/.test(v) : !v || typeof v !== 'object' || Object.entries(v).every(q => q.every(clean));
-    if (S.v !== 1 || !S.sectors.length || !S.crew.length || !S.ops || !clean(S)) return null;
-    migrate(S); totals(S); steps(S);
+    if (S.v !== 2 || !S.sectors.length || !S.crew.length || !S.ops || !clean(S)) return null;
+    totals(S); steps(S);
     return S;
   } catch { return null; }
-}
-
-export function migrate(S) {
-  delete S.hints;
-  S.tech = S.tech.map(t => t === 'sonar' ? 'spotter' : t);
-  S.mission ??= null;
-  S.report ??= null;
-  S.raid ??= null;
-  if (!S.renamed) {
-    // Older crews shared a handful of words. The first person with each word keeps their name.
-    const words = new Set(), again = [];
-    for (const c of S.crew) {
-      const w = c.name.split(' ');
-      if (w.some(q => words.has(q))) again.push(c); else w.forEach(q => words.add(q));
-    }
-    again.forEach(c => { c.name = ''; });
-    again.forEach(c => { c.name = newName(S.crew.map(q => q.name)); });
-    S.renamed = true;
-  }
-  if (S.mission?.over && !S.mission.over.after) S.mission = null; // already settled, before reports existed
-  const m = S.mission;
-  if (m && !m.plan) { m.plan = m.draft ? { [m.draft.e]: m.draft.add } : {}; delete m.draft; }
-  if (typeof m?.bad === 'number') m.bad = [m.bad];
-  for (const o of S.ops) o.n ??= sideSize(S.story, 0.7);
-  return S;
 }
 
 export function canOpen(S) {
   const k = S.sectors.length, c = SECTORS[k];
   if (!c) return { ok: false, why: 'Every sector is built.' };
   if (k && !S.sectors[k - 1].solved) return { ok: false, why: `Finish ${SECTORS[k - 1].name} first.` };
-  if (S.story < k) return { ok: false, why: `Win “${STORY[k - 1].name}” to open these waters.` };
+  if (S.story < k * PER) return { ok: false, why: `Win all ${PER} story operations at ${SECTORS[k - 1].name} to open these waters.` };
   if (S.funds < c.cost) return { ok: false, why: `You need ${c.cost - S.funds} more funds.` };
   return { ok: true };
 }
@@ -182,15 +171,18 @@ export function openSector(S) {
 
 export function checkSector(S, k) {
   const s = S.sectors[k], st = status(s.p, s.vals);
-  if (st.solved) s.solved = true;
+  // People follow a new base out to sea. The first one starts with a crew already.
+  if (st.solved && !s.solved) { s.solved = true; if (k) st.settlers = addCrew(S, RULES.settlers * (k + 1)).length; }
   return st;
 }
 
 export const has = (S, id) => S.tech.includes(id);
+export const bonus = (S, key) => TECH.reduce((n, t) => t.fx[key] && has(S, t.id) ? n + t.fx[key] : n, 0);
+export const tier = S => S.story / PER;
 export const crewById = (S, id) => S.crew.find(c => c.id === id);
 export const platforms = S => S.sectors.flatMap((s, k) => s.solved ? s.plats.map((pl, i) => ({ k, i, s, pl, cap: s.p.isl[i][2] })) : []);
 export const beds = S => platforms(S).reduce((a, q) => a + q.cap, 0);
-export const barracks = S => has(S, 'bunks') ? RULES.bunks : RULES.barracks;
+export const barracks = S => RULES.barracks + bonus(S, 'barracks');
 export const idle = S => {
   const busy = new Set(platforms(S).flatMap(q => q.pl.crew));
   return S.crew.filter(c => !busy.has(c.id));
@@ -203,13 +195,15 @@ export function matching(s, i, d = s.plats[i].dept) {
     return j >= 0 && s.plats[j].dept === d ? n + s.vals[e] : n;
   }, 0);
 }
-export const linkRate = S => has(S, 'truss') ? RULES.trussLink : RULES.link;
+export const linkRate = S => RULES.link + bonus(S, 'link');
+// What a platform's output is multiplied by as department d: its bridges, then upgrades.
+const boost = (S, s, i, d) => (1 + linkRate(S) * matching(s, i, d)) * (1 + bonus(S, DEPTS[d].id));
 
 export function output(S, s, i) {
   const pl = s.plats[i];
   if (pl.dept === null || pl.out) return 0;
   const raw = pl.crew.reduce((n, id) => { const c = crewById(S, id); return n + (c && !c.hurt ? c.apt[pl.dept] : 0); }, 0);
-  return raw * (1 + linkRate(S) * matching(s, i));
+  return raw * boost(S, s, i, pl.dept);
 }
 
 // What an amount of output is worth in each department, and the words for it.
@@ -225,10 +219,10 @@ export function whenFull(S, s, i, d = s.plats[i].dept) {
   const beds = s.p.isl[i][2], here = s.plats[i].crew.map(id => crewById(S, id).apt[d]);
   const spare = idle(S).map(c => c.apt[d]).sort((a, b) => b - a), mean = S.crew.reduce((n, c) => n + c.apt[d], 0) / S.crew.length;
   while (here.length < beds) here.push(spare.length ? spare.shift() : mean);
-  return here.reduce((a, b) => a + b, 0) * (1 + linkRate(S) * matching(s, i, d));
+  return here.reduce((a, b) => a + b, 0) * boost(S, s, i, d);
 }
 
-const powerOf = (S, t) => t[0] + Math.round(t[1] / 2) + (has(S, 'suits') ? RULES.suits : 0) + (has(S, 'hover') ? RULES.hover : 0);
+const powerOf = (S, t) => t[0] + Math.round(t[1] / 2) + bonus(S, 'power');
 
 // The same for the whole base: every platform with a department full, repaired and healthy.
 // Each idle person fills only one bed.
@@ -242,7 +236,7 @@ export function baseWhenFull(S) {
       pool.sort((a, b) => b.apt[d] - a.apt[d]);
       sum += pool.length ? pool.shift().apt[d] : S.crew.reduce((a, c) => a + c.apt[d], 0) / S.crew.length;
     }
-    out[d] += sum * (1 + linkRate(S) * matching(s, i));
+    out[d] += sum * boost(S, s, i, d);
   }
   const t = out.map(Math.round);
   return { out: t, power: powerOf(S, t) };
@@ -255,8 +249,8 @@ export function totals(S) {
     out: t,
     power: powerOf(S, t),
     income: RULES.baseFunds + t[3] * RULES.fundsPer,
-    scouts: Math.min(RULES.maxScouts, Math.floor(t[1] / RULES.scoutPer)) + (has(S, 'spotter') ? 1 : 0),
-    heal: clamp(RULES.healDays - Math.floor(t[4] / RULES.healPer) - (has(S, 'surgeon') ? 1 : 0), 1, RULES.healDays),
+    scouts: Math.min(RULES.maxScouts, Math.floor(t[1] / RULES.scoutPer)) + bonus(S, 'scouts'),
+    heal: clamp(RULES.healDays - Math.floor(t[4] / RULES.healPer) - bonus(S, 'heal'), 1, RULES.healDays),
   };
 }
 
@@ -311,7 +305,7 @@ export function transfer(S, ids, d) {
 // When power is too low to launch, the fewest crew to move into empty Strike beds to fix it.
 // Returns null when that isn't the problem or wouldn't help.
 export function reinforcement(S) {
-  const story = storyOp(S), op = story || [...S.ops].sort((a, b) => a.diff - b.diff)[0];
+  const next = storyOp(S), story = next && !next.locked ? next : null, op = story || [...S.ops].sort((a, b) => a.diff - b.diff)[0];
   if (S.mission || canLaunch(S, op) || (!story && canLaunchAny(S))) return null;
   const T = structuredClone(S), moves = [], before = totals(S).power;
   const spots = platforms(T).filter(q => q.pl.dept === 0 && !q.pl.out).sort((a, b) => matching(b.s, b.i) - matching(a.s, a.i));
@@ -344,10 +338,10 @@ export function postIdle(S) {
 
 // The three steps that lead from the newest sector to the next one.
 export function steps(S) {
-  const k = S.sectors.length - 1, next = SECTORS[k + 1];
+  const k = S.sectors.length - 1, next = SECTORS[k + 1], won = clamp(S.story - k * PER, 0, PER);
   const list = [
     { text: `Solve the ${SECTORS[k].name} puzzle`, done: S.sectors[k].solved },
-    { text: `Win the story operation “${STORY[k].name}”`, done: S.story > k },
+    { text: `Win ${PER} story operations (${won} so far)`, done: won === PER },
   ];
   if (next) list.push({ text: `Open ${next.name} for ${next.cost} funds (you have ${S.funds})`, done: false });
   return list;
@@ -368,31 +362,38 @@ export function autoStaff(S) {
 }
 
 // Puzzle sizes: bigger as the campaign goes on, and for harder operations.
-export const sideSize = (n, f) => Math.round(8 + n * 1.7 + f * 6);
-export const storySize = n => 14 + n * 2;
+export const sideSize = (t, f) => Math.round(8 + t * 1.7 + f * 6);
+export const storySize = (t, finale) => Math.round(14 + t * 1.8 + (finale ? 2 : 0));
 
+const now = S => STORY[Math.min(S.story, STORY.length - 1)];
 export function rollOps(S) {
-  const base = STORY[Math.min(S.story, 6)].diff, kinds = Object.keys(SIDE), n = S.story;
+  const base = now(S).diff, kinds = Object.keys(SIDE), n = tier(S);
   for (let k = totals(S).scouts; k > 0; k--) kinds.push(pick(['funds', 'crew', 'rp']));
-  const used = S.ops.map(o => o.name); // yesterday's jobs don't come straight back
+  const used = S.recent; // the last few days' jobs don't come straight back
   S.ops = kinds.map(kind => {
     const f = RULES.sideMin + Math.random() * (RULES.sideMax - RULES.sideMin);
     const name = pick(SIDE[kind].filter(q => !used.includes(q)));
     used.push(name);
     return { kind, name, diff: Math.round(base * f), reward: sideReward(kind, n, f), n: sideSize(n, f) };
   });
+  S.recent = used.slice(-24);
   // Never leave a working base with nothing it can launch: ease the recruiting job if need be.
   const power = totals(S).power;
   if (power && !canLaunchAny(S)) S.ops[1].diff = Math.max(Math.round(base * RULES.easiest), Math.min(S.ops[1].diff, Math.floor(power / RULES.minPower)));
 }
 
-export const storyOp = S => S.story < STORY.length && S.sectors[S.story]?.solved
-  ? { kind: 'story', ...STORY[S.story], ...storyReward(S.story), n: storySize(S.story) } : null;
+// The next story operation, once its sector is built. locked is how many side wins it still needs.
+export const storyNeed = S => RULES.sideNeed[now(S).k];
+export function storyOp(S) {
+  const o = now(S);
+  if (S.story >= STORY.length || !S.sectors[o.k]?.solved) return null;
+  return { kind: 'story', ...o, ...storyReward(tier(S), o.finale), n: storySize(tier(S), o.finale), locked: Math.max(0, storyNeed(S) - S.side) };
+}
 
 export const chance = (S, op) => oddsFor(totals(S).power, op.diff);
-export const canLaunch = (S, op) => totals(S).power >= op.diff * RULES.minPower;
+export const canLaunch = (S, op) => !op.locked && totals(S).power >= op.diff * RULES.minPower;
 // How many wrong bridges the squad can survive.
-export const spare = (S, op) => RULES.spareAt.filter(r => totals(S).power >= op.diff * r).length;
+export const spare = (S, op) => RULES.spareAt.filter(r => totals(S).power >= op.diff * r).length + bonus(S, 'spare');
 
 function note(S, text, good) { S.log.unshift({ day: S.day, text, good }); S.log.length = Math.min(S.log.length, 30); }
 
@@ -414,28 +415,42 @@ function wound(S, n, ids = platforms(S).filter(q => q.pl.dept === 0).flatMap(q =
   return names;
 }
 
+// Everyone at work gains experience from a win. Enough of it raises their grade in the job they are doing.
+function train(S, points) {
+  const up = [];
+  for (const q of platforms(S)) if (q.pl.dept !== null && !q.pl.out) for (const id of q.pl.crew) {
+    const c = crewById(S, id), d = q.pl.dept;
+    if (c.hurt || c.apt[d] >= 6) continue;
+    c.xp += points * (1 + bonus(S, 'train'));
+    if (c.xp >= RULES.grow[c.apt[d]]) { c.xp = 0; c.apt[d]++; up.push({ name: c.name, dept: d, grade: c.apt[d] }); }
+  }
+  return up;
+}
+
 // Settle an operation. share is the part of the reward paid; hurt is how many people a success wounded.
+export const passage = S => Math.round(RULES.passage * (1 + tier(S)) / 10) * 10;
 export function finishOp(S, op, won, share = 1, hurtCount = 0) {
-  const now = () => ({ Funds: S.funds, Research: S.rp, Crew: S.crew.length, Power: totals(S).power });
-  const r = { won, name: op.name, kind: op.kind, day: S.day, before: now(), cash: 0, rp: 0, recruits: [], lost: 0, hurt: [] };
+  const count = () => ({ Funds: S.funds, Research: S.rp, Crew: S.crew.length, Power: totals(S).power });
+  const r = { won, name: op.name, kind: op.kind, finale: !!op.finale, day: S.day, before: count(), cash: 0, rp: 0, recruits: [], lost: 0, hurt: [], up: [] };
   let text;
   const part = v => Math.ceil(v * share);
   if (won) {
-    const extra = has(S, 'radio') ? 1 : 0, gains = [];
-    const cash = part(op.kind === 'funds' ? op.reward : op.cash || 0);
-    r.cash = cash;
-    if (cash) { S.funds += cash; gains.push(`${cash} funds`); }
-    if (op.kind === 'rp') { r.rp = part(op.reward); S.rp += r.rp; gains.push(`${part(op.reward)} research`); }
-    const want = part(['crew', 'story', 'raid'].includes(op.kind) ? op.reward : 0) + extra
-      + (share === 1 && (op.kind === 'funds' || op.kind === 'rp') ? RULES.volunteers : 0);
-    if (want) {
-      r.recruits = addCrew(S, want).map(c => c.id);
-      const got = r.recruits.length;
-      r.lost = want - got;
-      gains.push(got ? `${got} recruit${got > 1 ? 's' : ''}` : 'recruits, but no bunk was free');
-    }
-    const hurt = r.hurt = wound(S, hurtCount);
-    if (op.kind === 'story') { S.story++; if (S.story === STORY.length) S.won = true; }
+    const gains = [];
+    if (op.kind === 'rp') { r.rp = part(op.reward); S.rp += r.rp; }
+    const want = ['crew', 'story'].includes(op.kind) ? part(op.reward) + (op.kind === 'crew' ? bonus(S, 'recruits') : 0) : 0;
+    r.recruits = addCrew(S, want).map(c => c.id);
+    r.lost = want - r.recruits.length;
+    // People you have no room for pay for passage instead.
+    r.cash = part(op.kind === 'funds' ? op.reward : op.cash || 0) + r.lost * passage(S);
+    S.funds += r.cash;
+    const got = r.recruits.length;
+    if (r.cash) gains.push(`${r.cash} funds`);
+    if (r.rp) gains.push(`${r.rp} research`);
+    if (got) gains.push(`${got} recruit${got > 1 ? 's' : ''}`);
+    r.up = train(S, share);
+    const hurt = r.hurt = wound(S, bonus(S, 'safe') && op.kind !== 'raid' && share === 1 ? 0 : hurtCount);
+    if (op.kind === 'story') { S.story++; S.side = 0; if (S.story === STORY.length) S.won = true; }
+    else if (op.kind !== 'raid') S.side += share === 1 ? 1 : RULES.simWin;
     text = `${op.name}: success. You gained ${gains.join(' and ')}.${hurt.length ? ` Wounded: ${hurt.join(', ')}.` : ''}`;
   } else if (op.kind === 'raid') {
     const pl = S.sectors[op.k].plats[op.i];
@@ -443,7 +458,7 @@ export function finishOp(S, op, won, share = 1, hurtCount = 0) {
     pl.out = RULES.raidOut + 1; // endDay takes one off straight away
     text = `${op.name}: the attack got through. The platform is out of action for ${RULES.raidOut} days.${hurt.length ? ` Wounded: ${hurt.join(', ')}.` : ''}`;
   } else {
-    const hurt = r.hurt = wound(S, 1 + Math.min(2, Math.floor(S.story / 2)));
+    const hurt = r.hurt = wound(S, 1 + Math.min(2, Math.floor(tier(S) / 2)));
     text = `${op.name}: failed.${hurt.length ? ` Wounded: ${hurt.join(', ')}.` : ' Everyone got back unhurt.'}`;
   }
   if (op.kind === 'raid') S.raid = null;
@@ -451,7 +466,7 @@ export function finishOp(S, op, won, share = 1, hurtCount = 0) {
   const t = totals(S);
   r.income = t.income; r.study = t.out[2]; r.heal = t.heal;
   endDay(S);
-  r.after = now();
+  r.after = count();
   r.text = text;
   return r;
 }
@@ -515,17 +530,17 @@ function close(S, won) {
 
 // Attacks. S.raid holds the next one: { day, k, i }, aimed at platform i of sector k.
 export const raidDue = S => !!S.raid && S.day >= S.raid.day;
-export const raidWarning = S => RULES.warn + Math.min(RULES.maxExtraWarn, Math.floor(totals(S).out[1] / RULES.warnPer));
+export const raidWarning = S => RULES.warn + bonus(S, 'warn') + Math.min(RULES.maxExtraWarn, Math.floor(totals(S).out[1] / RULES.warnPer));
 export const raidSeen = S => !!S.raid && S.day >= S.raid.day - raidWarning(S);
-export const raidPrize = n => ({ cash: 80 + n * 60, reward: 1 + Math.floor(n / 2) });
-export const raidSize = n => Math.round(11 + n * 1.5);
+export const raidPrize = t => ({ cash: Math.round((80 + t * 100) / 10) * 10, reward: 0 });
+export const raidSize = t => Math.round(11 + t * 1.5);
 export function raidOp(S) {
   const { k, i } = S.raid, d = S.sectors[k].plats[i].dept;
   return { kind: 'raid', name: `Defend ${d === null ? 'the empty platform' : DEPTS[d].name} at ${SECTORS[k].name}`, k, i,
-    diff: Math.round(STORY[Math.min(S.story, 6)].diff * RULES.raidDiff), n: raidSize(S.story), ...raidPrize(S.story) };
+    diff: Math.round(now(S).diff * RULES.raidDiff), n: raidSize(tier(S)), ...raidPrize(tier(S)) };
 }
 // Moves you can waste and still win.
-export const raidSpare = (S, op) => RULES.raidMoves + RULES.raidSteps.filter(r => totals(S).power >= op.diff * r).length;
+export const raidSpare = (S, op) => RULES.raidMoves + bonus(S, 'raidMoves') + RULES.raidSteps.filter(r => totals(S).power >= op.diff * r).length;
 
 function scheduleRaid(S) {
   if (S.raid || S.won || S.sectors.filter(s => s.solved).length < RULES.raidFrom) return;

@@ -86,13 +86,14 @@ input{width:100%;height:44px;accent-color:#f0602b}:focus-visible{outline:3px sol
 
 <section id="crew">
   <h2>Crew do the work</h2>
-  <p>Everyone has a grade in each of the five departments, from E (1 point) through D, C, B and A to S (6 points). A platform’s output is its crew’s points in that department, plus its bridge boost. Better recruits turn up as you win story operations.</p>
+  <p>Everyone has a grade in each of the five departments, from E (1 point) through D, C, B and A to S (6 points). A platform’s output is its crew’s points in that department, plus its bridge boost. Better recruits turn up as the campaign goes on.</p>
   <ul>
     <li><b>Fill with best fit</b> staffs one platform from the barracks.</li>
     <li><b>Reassign everyone for best fit</b> reshuffles the whole crew across the departments you have set.</li>
     <li><b>Give idle crew a post</b> fills empty beds from the barracks without moving anyone else.</li>
     <li>Crew in the barracks produce nothing.</li>
   </ul>
+  <h3>Experience</h3><p id="growth"></p>
   <h3>Moving crew</h3>
   <p>On the Crew screen, choose a department, Barracks or Wounded to list only those people. Tap a skill at the top of the list to sort by it, best first, and tap it again to go back. Then tap one or more people and choose where to send them.</p>
   <p>Each person’s job has its department’s colour, and so does their grade for that job. A tick means the job uses their best skill.</p>
@@ -104,8 +105,9 @@ input{width:100%;height:44px;accent-color:#f0602b}:focus-visible{outline:3px sol
 
 <section class="tint" id="operations">
   <h2>One operation a day</h2>
-  <p>Each day offers at least three new side operations: one for funds, one for recruits and one for research. Intel and Spotter planes add more. A story operation joins them once your newest sector is built. Launching any of them, or resting, ends the day and collects your base’s income. If your power is low, the recruiting job is made easy enough for you to launch.</p>
-  <p><b>Story operations</b> are won once and move the campaign forward. <b>Side operations</b> are optional jobs that build up your base, and a new set replaces them every day whether you do one or not.</p>
+  <p>Each day offers at least three new side operations: one for funds, one for recruits and one for research. Intel and Spotter planes add more. Launching any of them, or resting, ends the day and collects your base’s income. If your power is low, the recruiting job is made easy enough for you to launch.</p>
+  <p><b>Side operations</b> build up your base, and a new set replaces them every day whether you do one or not. <b>Story operations</b> are won once each and move the campaign forward.</p>
+  <h3>Unlocking the story</h3><p id="unlock"></p>
   <p>After each operation, a report shows what you gained, who was wounded, how your base changed and what to do next. The bar at the top of the game always shows your next step, usually with a button that does it or takes you there.</p>
   <h3>Every launch is a puzzle</h3>
   <p>Launching gives you a new Bridges puzzle to solve. Bridges you build here are final, and a wrong one is a mistake.</p>
@@ -123,8 +125,8 @@ input{width:100%;height:44px;accent-color:#f0602b}:focus-visible{outline:3px sol
   <p id="sim"></p>
   <div class="odds"><label for="ratio">Your power compared with the operation’s difficulty: <b id="pct"></b></label><input id="ratio" type="range" min="10" max="150" value="100"><div><output id="odds" for="ratio"></output> chance if simulated</div></div>
   <h3>Side operation rewards</h3>
-  <p>These are the full rewards for solving the puzzle. Side operations need less power than the current story operation, and harder ones pay more funds or research. All rewards grow with every story operation you win.</p>
-  <table><thead><tr><th>Story wins</th><th class="n">Funds</th><th class="n">Recruits</th><th class="n">Research</th></tr></thead><tbody id="side"></tbody></table>
+  <p>These are the full rewards for solving the puzzle. Side operations need less power than the current story operation, and harder ones pay more. All rewards grow with every story operation you win. This table shows the start of each sector.</p>
+  <table><thead><tr><th>Sector</th><th class="n">Funds</th><th class="n">Recruits</th><th class="n">Research</th></tr></thead><tbody id="side"></tbody></table>
 </section>
 
 <section class="sea" id="attacks"><div>
@@ -154,15 +156,17 @@ input{width:100%;height:44px;accent-color:#f0602b}:focus-visible{outline:3px sol
 <section class="tint" id="campaign">
   <h2>Seven sectors to open water</h2>
   <p id="begin"></p>
-  <p>To open the next sector, finish the current puzzle, win its story operation and pay for the building rights. Win the seventh story operation to win the campaign. You can keep running the base afterwards.</p>
-  <table><thead><tr><th>Sector</th><th class="n">Platforms</th><th class="n">Cost in funds</th></tr></thead><tbody id="sectors"></tbody></table>
-  <table><thead><tr><th>Story operation</th><th class="n">Difficulty</th><th>Reward</th></tr></thead><tbody id="story"></tbody></table>
+  <p>To open the next sector, finish the current puzzle, win all ten of its story operations and pay for the building rights. Win the last story operation at Far Light to win the campaign. You can keep running the base afterwards.</p>
+  <table><thead><tr><th>Sector</th><th class="n">Platforms</th><th class="n">Cost in funds</th><th class="n">Side wins per story operation</th></tr></thead><tbody id="sectors"></tbody></table>
+  <p id="total"></p>
+  <h3>The story</h3><p>Each sector is a chapter of ten story operations. The tenth is bigger and pays three times the funds.</p>
+  <table><thead><tr><th>Chapter</th><th class="n">Difficulty</th><th class="n">Funds each</th><th class="n">Finale funds</th></tr></thead><tbody id="story"></tbody></table>
   <h3>Saving</h3>
   <p>The game saves after every move, in the browser you play in. Each browser and each Home Screen icon keeps its own save, and deleting an icon deletes its save. To move a save, open Menu, choose Move your save and copy the code, then paste it into the same place in the other one. Loading a code replaces the game that was there. To start over, open Menu at the top of the game and choose New game. This creates new puzzles and erases the old base.</p>
 </section>
 
 <script type="module">
-import { RULES as R, DEPTS, SECTORS, STORY, TECH, oddsFor, storyReward, sideReward, sideSize, storySize, raidPrize } from './js/game.js';
+import { RULES as R, DEPTS, SECTORS, STORY, TECH, PER, passage, oddsFor, storyReward, sideReward, sideSize, storySize, raidPrize } from './js/game.js';
 import { icon, oct } from './js/art.js';
 const $ = id => document.getElementById(id), pc = v => Math.round(v * 100) + '%';
 const rows = (id, list) => { $(id).innerHTML = list.map(r => `<tr>${r.map(c => `<td${typeof c === 'number' || /^\d+ to \d+$/.test(c) ? ' class="n"' : ''}>${c}</td>`).join('')}</tr>`).join(''); };
@@ -175,24 +179,28 @@ const more = [
   `Every ${R.healPer} points of output takes a day off healing time.`,
 ];
 $('depts').innerHTML = DEPTS.map((d, i) => `<div>${icon(i)}<p><b>${d.name}.</b> ${more[i]}</p></div>`).join('');
-$('links').textContent = `When a bridge joins two platforms of the same department, both gain ${pc(R.link)} output. A double bridge counts twice, so a pair joined by one gains ${pc(R.link * 2)} each. Bonuses add up across all of a platform’s bridges, and Steel trusses raise each one to ${pc(R.trussLink)}.`;
-$('finding').textContent = `Recruiting operations bring the most people, from ${sideReward('crew', 0, 0)} to ${sideReward('crew', 6, 1)} at a time. Story operations bring ${storyReward(0).reward} to ${storyReward(6).reward}. Solving any other side operation brings ${R.volunteers} volunteer too, but simulating it does not. Repelling attacks also brings a few.`;
-$('room').textContent = `Your crew limit is every bed on your finished platforms plus ${R.barracks} in the barracks. Recruits you have no room for are lost, so build new sectors before you fill up.`;
+$('links').textContent = `When a bridge joins two platforms of the same department, both gain ${pc(R.link)} output. A double bridge counts twice, so a pair joined by one gains ${pc(R.link * 2)} each. Bonuses add up across all of a platform’s bridges, and two upgrades raise them.`;
+$('growth').textContent = `Every operation you solve and every attack you repel gives a point of experience to everyone at work in a department. A simulated win gives half. Nobody gains anything while they are in the barracks, wounded or on a damaged platform. It takes ${R.grow[1]} points to rise from E to D, then ${R.grow.slice(2, 5).join(', ')} and ${R.grow[5]} to reach S. The new grade is for the job they are doing at the time. The Crew screen shows progress, such as 5/${R.grow[2]}, and reports list promotions.`;
+$('finding').textContent = `Recruiting operations bring the most people, from ${sideReward('crew', 0, 0)} at a time early on to ${sideReward('crew', 6, 1)} late in the campaign. Each story operation brings ${storyReward(0).reward}, or ${storyReward(0, true).reward} for the last of a chapter. From the second sector, people also move in when you solve a new sector’s puzzle: ${R.settlers * 2} the first time, and up to ${R.settlers * SECTORS.length} by the last.`;
+$('room').textContent = `Your crew limit is every bed on your finished platforms plus ${R.barracks} in the barracks, which upgrades can raise. Recruits you have no room for pay for passage instead, from ${R.passage} funds each early on to ${passage({ story: PER * 6 })} in the last sector.`;
+$('unlock').textContent = `Each story operation unlocks after you win a number of side operations: ${R.sideNeed[0]} in the first sector, rising to ${R.sideNeed.at(-1)} in the last. A simulated win counts as half. Only wins since the last story operation count, and losses never take any away. If you fail a story operation, it stays unlocked and you can try again with a new puzzle.`;
 $('wounds').innerHTML = `A failed operation wounds one to three Strike crew, more later in the campaign. If you succeed after making mistakes, each mistake wounds one. A simulated success has a ${pc(R.hurtOnWin)} chance of wounding one. Wounded crew keep their bed but produce nothing for up to ${R.healDays} days. Medical shortens that, to 1 day at best. Nobody dies. If wounds leave you without enough power to launch, send other crew to Strike or use the Rest button in Campaign until they recover. If Strike has empty beds, Campaign also offers a <b>Move crew to Strike</b> button, which moves as few people as it can.`;
 $('power').textContent = `Power is all your Strike output, half your Intel output, and any upgrades. Each operation has a difficulty to compare it with.`;
 rows('spare', [[`Under ${pc(R.minPower)}`, 'You cannot launch it'], [`${pc(R.minPower)} or more`, 'The first mistake fails it'], ...R.spareAt.map((v, i) => [`${pc(v)} or more`, `You survive ${i + 1} mistake${i ? 's' : ''}`])]);
-$('sizes').textContent = `Side operations have ${sideSize(0, R.sideMin)} to ${sideSize(0, R.sideMax)} platforms at the start and ${sideSize(6, R.sideMin)} to ${sideSize(6, R.sideMax)} by the last sector. Story operations grow from ${storySize(0)} to ${storySize(6)}. The game makes ${R.choices} puzzles each time and gives you the hardest.`;
+$('sizes').textContent = `Side operations have ${sideSize(0, R.sideMin)} to ${sideSize(0, R.sideMax)} platforms at the start and ${sideSize(6, R.sideMin)} to ${sideSize(6, R.sideMax)} by the last sector. Story operations grow from ${storySize(0)} to ${storySize(6.9, true)}. The game makes ${R.choices} puzzles each time and gives you the hardest.`;
 const prize = n => raidPrize(n), [every, most] = R.raidEvery;
 $('raidwhen').textContent = `Once you have built ${R.raidFrom} sectors, the enemy attacks one of your platforms every ${every} to ${most} days. You get ${R.warn} day’s warning, and Intel can add up to ${R.maxExtraWarn} more. The target is ringed in red on the sea chart. When the attack arrives you have to defend before launching anything else, but you can move crew first. Defending takes the day. Attacks stop when you win the campaign.`;
 $('raidmoves').textContent = `The enemy starts just far enough away for the shortest route, plus ${R.raidMoves} spare move. You get one more at each of ${R.raidSteps.map(pc).join(', ').replace(/, ([^,]*)$/, ' and $1')} of the attack’s difficulty, which is ${pc(R.raidDiff)} of the current story operation’s.`;
-$('raidend').textContent = `Winning earns funds and recruits, from ${prize(1).cash} funds and ${prize(1).reward} recruit up to ${prize(6).cash} funds and ${prize(6).reward} recruits. If the attack gets through, the platform produces nothing for ${R.raidOut} days and half its crew are wounded. You never lose a platform or crew for good.`;
-$('sim').textContent = `You can leave any side operation to the dice for ${pc(R.simShare)} of its reward. Matching its difficulty gives a ${pc(R.evenOdds)} chance, and the odds stay between ${pc(R.minOdds)} and ${pc(R.maxOdds)}. Story operations have to be solved.`;
+$('raidend').textContent = `Winning earns funds, from ${prize(1).cash} up to about ${prize(6.9).cash}, and experience for everyone at work. If the attack gets through, the platform produces nothing for ${R.raidOut} days and half its crew are wounded. You never lose a platform or crew for good.`;
+$('sim').textContent = `You can leave any side operation to the dice for ${pc(R.simShare)} of its reward, experience and progress towards the story. Matching its difficulty gives a ${pc(R.evenOdds)} chance, and the odds stay between ${pc(R.minOdds)} and ${pc(R.maxOdds)}. Story operations have to be solved.`;
 $('begin').textContent = `You begin with ${R.startCrew} crew, ${R.startFunds} funds and the first sector already paid for.`;
-rows('side', STORY.map((_, n) => [n, ...['funds', 'crew', 'rp'].map(k => `${sideReward(k, n, R.sideMin)} to ${sideReward(k, n, R.sideMax)}`)]));
+rows('side', SECTORS.map((s, n) => [s.name, ...['funds', 'crew', 'rp'].map(k => `${sideReward(k, n, R.sideMin)} to ${sideReward(k, n, R.sideMax)}`)]));
 $('side').querySelectorAll('td:first-child').forEach(c => { c.className = ''; });
 rows('tech', TECH.map(t => [t.name, t.does, t.rp]));
-rows('sectors', SECTORS.map(s => [s.name, s.n, s.cost]));
-rows('story', STORY.map((s, n) => { const w = storyReward(n); return [s.name, s.diff, `${w.reward} recruits, ${w.cash} funds`]; }));
+rows('sectors', SECTORS.map((s, k) => [s.name, s.n, s.cost, R.sideNeed[k]]));
+const sides = R.sideNeed.reduce((a, b) => a + b * PER, 0);
+$('total').textContent = `Winning every puzzle first time, a campaign is ${SECTORS.length} sector puzzles, ${STORY.length} story operations and at least ${sides} side operations, with an attack every few days on top.`;
+rows('story', SECTORS.map((s, k) => [s.name, `${s.diff[0]} to ${s.diff[1]}`, storyReward(k).cash, storyReward(k + 0.9, true).cash]));
 const odds = () => { const v = +$('ratio').value; $('pct').textContent = v + '%'; $('odds').textContent = pc(oddsFor(v, 100)); };
 $('ratio').addEventListener('input', odds); odds();
 

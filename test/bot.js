@@ -13,26 +13,29 @@ function plan(S) {
   }
 }
 
-// skill is the chance of solving an operation puzzle without failing it.
-export function play(skill = 0.8, maxDays = 400) {
-  const S = G.newGame(), marks = [];
-  let puzzles = 0, stuck = 0, raids = 0;
+// skill is the chance of solving an operation puzzle without failing it. watch sees each day before it is played.
+export function play(skill = 0.8, maxDays = 3000, watch = () => {}) {
+  const S = G.newGame(), marks = [], tally = { base: 0, story: 0, side: 0, raid: 0, stuck: 0 };
+  const settle = (op, type) => { tally[type]++; G.finishOp(S, op, Math.random() < skill); };
+  let staffed = 0;
   while (!S.won && S.day < maxDays) {
-    const last = S.sectors.at(-1);
-    if (!last.solved) { last.vals = [...last.p.sol]; G.checkSector(S, S.sectors.length - 1); puzzles++; }
+    const k = S.sectors.length - 1, last = S.sectors[k];
+    if (!last.solved) { last.vals = [...last.p.sol]; G.checkSector(S, k); tally.base++; staffed = 0; }
     if (G.openSector(S)) { marks.push(S.day); continue; }
     plan(S);
-    G.autoStaff(S);
+    // Reshuffling everyone is slow, so do it now and then and just post newcomers in between.
+    if (S.day - staffed >= 10 || S.crew.length < 20) { G.autoStaff(S); staffed = S.day; } else G.postIdle(S);
     for (const t of G.TECH) G.research(S, t.id);
-    if (G.raidDue(S)) { G.finishOp(S, G.raidOp(S), Math.random() < skill); puzzles++; raids++; continue; }
+    watch(S);
+    if (G.raidDue(S)) { settle(G.raidOp(S), 'raid'); continue; }
     const story = G.storyOp(S);
     let op = story && G.canLaunch(S, story) ? story : null;
     if (!op) {
-      const full = S.crew.length >= G.beds(S) + 2;
-      const worth = o => o.kind === 'crew' ? (full ? 0 : 3) : o.kind === 'funds' ? (story ? 1 : 3) : 1.2;
+      const room = G.beds(S) - S.crew.length, next = G.SECTORS[k + 1], short = next && S.funds < next.cost;
+      const worth = o => o.kind === 'crew' ? (room > 0 ? 3 : 0) : o.kind === 'funds' ? (short ? 2 : 0.5) : 1;
       op = S.ops.filter(o => G.canLaunch(S, o)).sort((a, b) => worth(b) - worth(a))[0];
     }
-    if (op) { G.finishOp(S, op, Math.random() < skill); puzzles++; } else { G.endDay(S); stuck++; }
+    if (op) settle(op, op.kind === 'story' ? 'story' : 'side'); else { G.endDay(S); tally.stuck++; }
   }
-  return { S, marks, puzzles, stuck, raids };
+  return { S, marks, tally };
 }

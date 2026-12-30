@@ -37,13 +37,15 @@ test('assigning someone moves them rather than copying them', () => {
   assert.equal(G.platforms(S).flatMap(q => q.pl.crew).filter(c => c === id).length, 1);
 });
 
-test('the next sector stays shut until the story operation is won and paid for', () => {
+test('the next sector stays shut until every story operation is won and it is paid for', () => {
   const S = built();
   S.funds = 9999;
   assert.equal(G.openSector(S), false);
-  S.story = 1; S.funds = 0;
+  S.story = G.PER - 1;
   assert.equal(G.openSector(S), false);
-  S.funds = 250;
+  S.story = G.PER; S.funds = 0;
+  assert.equal(G.openSector(S), false);
+  S.funds = G.SECTORS[1].cost;
   assert.equal(G.openSector(S), true);
   assert.equal(S.funds, 0);
 });
@@ -120,19 +122,14 @@ test('moving crew to Strike fixes low power with as few people as possible', () 
   const S = built(), big = S.sectors[0].p.isl.reduce((b, q, i, a) => q[2] > a[b][2] ? i : b, 0);
   G.setDept(S, 0, big, 0);
   S.crew.forEach(c => { c.apt[0] = 6; });
-  const r = G.reinforcement(S);
+  S.side = 99;
+  const need = Math.ceil(G.storyOp(S).diff * G.RULES.minPower / 6), r = G.reinforcement(S);
   assert.ok(r.enough);
-  assert.equal(r.moves.length, 2); // 12 power needed, 6 each
+  assert.equal(r.moves.length, need); // 6 each
   assert.equal(G.totals(S).power, 0, 'only a preview');
   G.reinforce(S);
   assert.equal(G.totals(S).power, r.power);
   assert.equal(G.reinforcement(S), null);
-});
-test('a mission saved with the old single-bridge plan still loads', () => {
-  const { S } = mission(0.8), e = wrongGap(S.mission);
-  delete S.mission.plan; S.mission.draft = { e, add: 1 };
-  G.migrate(S);
-  assert.deepEqual(S.mission.plan, { [e]: 1 });
 });
 test('the report matches what changed', () => {
   const { S, op } = mission(0.8), { funds, rp } = S, crew = S.crew.length, r = solve(S);
@@ -142,12 +139,68 @@ test('the report matches what changed', () => {
   assert.equal(S.rp - rp, r.rp + r.study);
   assert.equal(S.crew.length - crew, r.recruits.length);
 });
-test('winning the story finishes it, and unlocks paying for the next sector', () => {
-  const S = built(), op = G.storyOp(S), r = G.finishOp(S, op, true);
-  assert.equal(r.recruits.length, op.reward);
+test('story operations unlock with side wins, and a full chapter unlocks the next sector', () => {
+  const S = built();
+  G.setDept(S, 0, 0, 0); S.crew.forEach(c => { c.apt[0] = 6; }); G.assign(S, 0, 0, S.crew[0].id);
+  const job = { kind: 'funds', name: 'Test', reward: 10, diff: 1 };
+  for (let i = 0; i < G.PER; i++) {
+    const need = G.storyNeed(S);
+    assert.equal(G.storyOp(S).locked, need);
+    assert.equal(G.canLaunch(S, { ...G.storyOp(S), diff: 0.1 }), false);
+    G.finishOp(S, job, true, 0.5); G.finishOp(S, job, true, 0.5); // two simulated wins make one
+    G.finishOp(S, job, false);
+    assert.equal(G.storyOp(S).locked, need - 1);
+    while (G.storyOp(S).locked) G.finishOp(S, job, true);
+    S.crew[0].hurt = 0; // the failed job wounded the only fighter
+    assert.ok(G.canLaunch(S, { ...G.storyOp(S), diff: 0.1 }));
+    const r = G.finishOp(S, G.storyOp(S), true);
+    assert.equal(r.finale, i === G.PER - 1);
+  }
   assert.equal(G.storyOp(S), null);
   assert.deepEqual(G.steps(S).map(q => q.done), [true, true, false]);
+  S.funds = 1e6;
   assert.ok(G.canOpen(S).ok);
+});
+test('a new sector brings settlers when its puzzle is solved', () => {
+  const S = built(), n = S.crew.length, first = G.newGame(5);
+  first.sectors[0].vals = [...first.sectors[0].p.sol];
+  assert.equal(G.checkSector(first, 0).settlers, undefined, 'none for the first sector');
+  S.story = G.PER; S.funds = 1e6;
+  G.openSector(S);
+  const s = S.sectors[1];
+  s.vals = [...s.p.sol];
+  assert.equal(G.checkSector(S, 1).settlers, 2);
+  G.checkSector(S, 1);
+  assert.equal(S.crew.length, n + 2, 'only once');
+});
+test('winning teaches everyone at work, and enough of it raises a grade', () => {
+  const S = built(), [a, b, c] = S.crew, job = { kind: 'funds', name: 'Test', reward: 10, diff: 1 };
+  const i = S.sectors[0].p.isl.findIndex(q => q[2] >= 2);
+  G.setDept(S, 0, i, 2); G.assign(S, 0, i, a.id); G.assign(S, 0, i, b.id);
+  a.apt[2] = 1; b.apt[2] = 1; b.hurt = 99;
+  for (let k = 1; k < G.RULES.grow[1]; k++) assert.equal(G.finishOp(S, job, true).up.length, 0);
+  G.finishOp(S, job, false);
+  assert.equal(a.apt[2], 1);
+  assert.deepEqual(G.finishOp(S, job, true).up, [{ name: a.name, dept: 2, grade: 2 }]);
+  assert.deepEqual([a.apt[2], a.xp, b.xp, c.xp], [2, 0, 0, 0]);
+});
+test('recruits with no room pay for passage', () => {
+  const S = built();
+  while (S.crew.length < G.beds(S) + G.barracks(S) - 1) S.crew.push(G.recruit(S));
+  const funds = S.funds, r = G.finishOp(S, { kind: 'crew', name: 'Test', reward: 3, diff: 1 }, true);
+  assert.deepEqual([r.recruits.length, r.lost, r.cash], [1, 2, 2 * G.passage(S)]);
+  assert.equal(S.funds, funds + r.cash + r.income);
+});
+test('every upgrade changes something', () => {
+  for (const t of G.TECH) { const S = built(); S.rp = 1e6; assert.ok(G.research(S, t.id)); for (const [k, v] of Object.entries(t.fx)) assert.equal(G.bonus(S, k), v); assert.equal(G.research(S, t.id), false); }
+  const S = built(); G.setDept(S, 0, 0, 3); G.assign(S, 0, 0, S.crew[0].id);
+  const was = G.output(S, S.sectors[0], 0); S.tech = ['nets', 'cranes'];
+  assert.ok(Math.abs(G.output(S, S.sectors[0], 0) - was * 1.25) < 1e-9);
+});
+test('the story has a full chapter for every sector', () => {
+  assert.equal(G.STORY.length, G.SECTORS.length * G.PER);
+  assert.equal(new Set(G.STORY.map(o => o.name)).size, G.STORY.length);
+  G.STORY.forEach((o, i) => assert.ok(o.text && (!i || o.diff >= G.STORY[i - 1].diff), o.name));
 });
 test('side operations are never repeated the next day, or twice in one', () => {
   const S = built();
@@ -172,7 +225,7 @@ test('posting idle crew fills beds without moving anyone', () => {
 });
 const underAttack = () => {
   const S = built();
-  S.story = 1; S.funds = 9999;
+  S.story = G.PER; S.funds = 1e6;
   G.openSector(S);
   const s = S.sectors[1];
   s.vals = [...s.p.sol];
@@ -256,12 +309,7 @@ test('a full-platform estimate matches what filling it really gives', () => {
   const best = G.idle(S).sort((a, b) => b.apt[3] - a.apt[3]).slice(0, s.p.isl[i][2]);
   best.forEach(c => G.assign(S, 0, i, c.id));
   assert.equal(G.output(S, s, i), guess);
-  assert.equal(G.worth(3, guess), guess * 5);
-});
-test('solving a side job brings a volunteer, simulating it does not', () => {
-  const S = built(), op = { kind: 'funds', name: 'Test', reward: 100, diff: 1 };
-  assert.equal(G.finishOp(S, op, true).recruits.length, 1);
-  assert.equal(G.finishOp(S, op, true, 0.5).recruits.length, 0);
+  assert.equal(G.worth(3, guess), Math.round(guess * G.RULES.fundsPer));
 });
 test('a weak base always has something to launch', () => {
   const S = built();
@@ -291,14 +339,6 @@ test('a wounded Strike team can always rest its way back to work', () => {
   assert.equal(S.day, 5);
   assert.equal(G.totals(S).out[0], S.crew[0].apt[0]);
 });
-test('saves from the hint version still load', () => {
-  const S = built();
-  S.hints = 4; S.tech = ['sonar']; delete S.mission;
-  for (const o of S.ops) delete o.n;
-  G.migrate(S);
-  assert.deepEqual([S.hints, S.tech, S.mission], [undefined, ['spotter'], null]);
-  assert.ok(S.ops.every(o => o.n > 8));
-});
 
 test('crew names share no words until the lists run out, and are always unique', () => {
   const S = G.newGame(1);
@@ -306,20 +346,9 @@ test('crew names share no words until the lists run out, and are always unique',
   assert.equal(new Set(spread(90).flatMap(n => n.split(' '))).size, 180);
   assert.equal(new Set(spread(250)).size, 250);
 });
-test('an older crew full of Rusty Crabs gets distinct names once', () => {
-  const S = built(), old = ['Rusty Crab', 'Rusty Eel', 'Tin Crab', 'Salt Seal', 'Rusty Seal', 'Loud Tern'];
-  S.crew.forEach((c, i) => { c.name = old[i]; });
-  delete S.renamed;
-  G.migrate(S);
-  const names = S.crew.map(c => c.name);
-  assert.deepEqual([names[0], names[3], names[5]], ['Rusty Crab', 'Salt Seal', 'Loud Tern']);
-  assert.equal(new Set(names.flatMap(n => n.split(' '))).size, 12);
-  G.migrate(S);
-  assert.deepEqual(S.crew.map(c => c.name), names);
-});
 
 test('the campaign can be won', () => {
-  for (let i = 0; i < 3; i++) assert.ok(play().S.won);
+  for (let i = 0; i < 3; i++) assert.ok(play(0.7).S.won);
 });
 
 test('transferring crew fills free beds, then swaps places with the weakest', () => {
@@ -365,7 +394,7 @@ test('a save code restores the same game and rejects anything else', () => {
   const S = G.newGame(3), s = S.sectors[0];
   s.vals = [...s.p.sol]; G.checkSector(S, 0); G.setDept(S, 0, 0, 0); G.fill(S, 0, 0); G.rollOps(S);
   const code = G.saveCode(S), back = G.readSave(` ${code.slice(0, 50)}\n${code.slice(50)} `);
-  assert.deepEqual(JSON.parse(JSON.stringify(back)), JSON.parse(JSON.stringify(G.migrate(structuredClone(S)))));
+  assert.deepEqual(JSON.parse(JSON.stringify(back)), JSON.parse(JSON.stringify(S)));
   const bad = structuredClone(S); bad.ops[0].name = '<img src=x onerror=alert(1)>';
-  for (const q of ['', 'hello', code.slice(0, -40), G.saveCode({ v: 1 }), G.saveCode({ ...S, v: 2 }), G.saveCode(bad)]) assert.equal(G.readSave(q), null);
+  for (const q of ['', 'hello', code.slice(0, -40), G.saveCode({ v: 1 }), G.saveCode({ ...S, v: 1 }), G.saveCode(bad)]) assert.equal(G.readSave(q), null);
 });

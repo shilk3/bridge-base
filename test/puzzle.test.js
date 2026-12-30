@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { status, blocked, deduce, links } from '../js/puzzle.js';
-import { SECTORS, STORY, RULES, puzzleOf, sideSize, storySize } from '../js/game.js';
+import { SECTORS, STORY, RULES, PER, puzzleOf, sideSize, storySize } from '../js/game.js';
 
 // Independent brute-force count, so uniqueness isn't only checked by the generator's own solver.
 function solutions(p, limit = 2) {
@@ -33,7 +33,8 @@ const check = (n, seeds) => {
 };
 test('sector puzzles have exactly one solution', () => { for (const c of SECTORS) check(c.n, 4); });
 test('operation puzzles have exactly one solution', () => {
-  for (let k = 0; k < STORY.length; k++) { check(storySize(k), 2); check(sideSize(k, RULES.sideMax), 2); }
+  const sizes = new Set(STORY.flatMap((o, i) => [storySize(i / PER, o.finale), sideSize(i / PER, RULES.sideMin), sideSize(i / PER, RULES.sideMax)]));
+  for (const n of sizes) check(n, 2);
 });
 test('operation puzzles need real what-if reasoning', () => {
   for (const n of [14, 20, 26]) {
