@@ -38,7 +38,10 @@ g[data-i]:focus-visible .deck{stroke:#fff;stroke-width:6}
 .wave{fill:none;stroke:var(--foam);stroke-width:3;stroke-linecap:round;opacity:.55}
 .lane{stroke:var(--foam);stroke-width:3;stroke-dasharray:2 12;stroke-linecap:round;opacity:.8}
 .hit{stroke:transparent;stroke-width:46;cursor:pointer}
-g[data-e]:hover .lane,g[data-e]:focus .lane{stroke:#fff;stroke-width:7;opacity:1;stroke-dasharray:none}
+.lane.off{opacity:0}
+/* Only for a keyboard or mouse. On a phone this would stick to the last gap tapped and look like a bridge. */
+g[data-e]:focus-visible .lane{stroke:#fff;stroke-width:7;opacity:1;stroke-dasharray:none}
+@media (hover:hover){g[data-e]:hover .lane{stroke:#fff;stroke-width:7;opacity:1;stroke-dasharray:none}}
 g[data-i]{cursor:pointer}
 .shadow{fill:var(--deep)}
 .span{stroke:#eaf3ef;stroke-width:11}.under{stroke:var(--deep);stroke-width:13}.rungs{stroke:#6d8f92;stroke-width:9;stroke-dasharray:3 9}

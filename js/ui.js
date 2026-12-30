@@ -47,11 +47,12 @@ function drawBoard(s, k) {
   let g = `<g aria-hidden="true">${waves(p.w, p.h, k)}</g>`;
   if (!solved) p.edges.forEach(([a, b], e) => {
     const A = p.isl[a], B = p.isl[b], q = `x1="${mid(A[0])}" y1="${mid(A[1])}" x2="${mid(B[0])}" y2="${mid(B[1])}"`;
-    const shut = s.over || (held && vals[e]) || blocked(p, all, e);
-    const extra = s.plan?.[e] ? `, planning ${s.plan[e]} more` : s.no?.includes(e) ? ', noted as no bridge' : '';
+    const noted = s.no?.includes(e), space = G.room(p, all, e) > 0;
+    const shut = s.over || (held && vals[e]) || blocked(p, all, e) || (s.plan && !space && !s.plan[e] && !noted);
+    const extra = s.plan?.[e] ? `, planning ${s.plan[e]} more` : noted && !vals[e] ? ', noted as no bridge' : '';
     const no = i => foggy(i) ? 'hidden number' : p.isl[i][2];
     const label = `${vals[e]} bridge${vals[e] === 1 ? '' : 's'} between the ${no(a)} at column ${A[0] + 1}, row ${A[1] + 1} and the ${no(b)} at column ${B[0] + 1}, row ${B[1] + 1}${extra}`;
-    g += `<g data-e="${e}" data-k="e${e}" ${shut ? '' : 'tabindex="0"'} role="button" aria-label="${label}">${shut ? '' : `<line class="lane" ${q}/>`}<line class="hit" ${q}/></g>`;
+    g += `<g data-e="${e}" data-k="e${e}" ${shut ? '' : 'tabindex="0"'} role="button" aria-label="${label}">${shut ? '' : `<line class="lane ${space && !all[e] && !noted ? '' : 'off'}" ${q}/>`}<line class="hit" ${q}/></g>`;
   });
   g += '<g pointer-events="none">';
   p.edges.forEach((_, e) => {
@@ -59,7 +60,7 @@ function drawBoard(s, k) {
     if (s.over && !(s.raid && (s.over.won || vals[e])) && vals[e] < p.sol[e]) g += bridge(p, e, p.sol[e], 'missed');
     else if (plan) g += bridge(p, e, vals[e] + plan, 'draft');
     else if (vals[e]) g += bridge(p, e, vals[e]);
-    if (s.bad?.includes(e) || s.no?.includes(e)) {
+    if (s.bad?.includes(e) || (s.no?.includes(e) && !vals[e])) {
       const [A, B] = p.edges[e].map(i => p.isl[i]), flat = A[1] === B[1];
       // Sit a third of the way along, clear of the point where gaps usually cross.
       const x = mid(A[0]) + (B[0] - A[0]) * C * (flat ? 0.38 : 0.5), y = mid(A[1]) + (B[1] - A[1]) * C * (flat ? 0.5 : 0.38);
@@ -403,7 +404,7 @@ function cycle(e) {
   if (!S.mission) return setBridge(e, (S.sectors[view].vals[e] + 1) % 3);
   const m = S.mission, was = m.raid ? keepPlan() : G.planStep(m, e), done = G.plan(S, e);
   if (done) undo.push(was);
-  msg = !m.raid && m.why ? WHY[m.why](m) : done ? '' : m.raid ? 'You can’t build there.' : 'Another bridge is in the way.';
+  msg = !m.raid && m.why ? WHY[m.why](m) : done ? '' : m.raid ? 'You can’t build there.'   : blocked(m.p, G.withPlan(m), e) ? 'Another bridge is in the way.' : 'No more bridges fit there.';
   update();
 }
 

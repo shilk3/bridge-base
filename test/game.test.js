@@ -106,6 +106,20 @@ test('taking a planned bridge away costs an undo, but slips and crosses are free
   G.plan(S, a); G.plan(S, a); // changed their mind: back to one
   assert.deepEqual([m.plan[a], m.undos], [1, 1]);
 });
+test('a second bridge planned beside a built one steps back to just the built one', () => {
+  const { S, m, a } = pair(1);
+  m.vals[a] = 1; // already built
+  assert.ok(G.plan(S, a)); assert.equal(m.plan[a], 1);
+  assert.ok(G.plan(S, a));
+  assert.deepEqual([m.plan, m.no, m.vals[a], m.undos], [{}, [], 1, 3]);
+});
+test('a gap with no room left cannot be planned or marked', () => {
+  const { S, m, a } = pair(1), [i] = m.p.edges[a];
+  m.p.isl[i][2] = 0;
+  assert.equal(G.room(m.p, G.withPlan(m), a), 0);
+  assert.equal(G.plan(S, a), false);
+  assert.deepEqual([m.plan, m.no], [{}, []]);
+});
 test('with no undos left, planned bridges stay but a slip can still be put right', () => {
   const { S, m, a, b } = pair(0.8);
   m.undos = 0;

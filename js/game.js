@@ -561,6 +561,9 @@ export function startOp(S, op) {
 export const withPlan = m => m.vals.map((v, e) => v + (m.plan[e] || 0));
 export const plannedCount = m => Object.values(m.plan).reduce((a, b) => a + b, 0);
 
+// How many more bridges fit in a gap, going by the numbers the player can see.
+export const room = (p, all, e) => blocked(p, all, e) ? 0 : Math.min(2 - all[e], ...p.edges[e].map(i => limit(p, i) - count(p, all, i)));
+
 // Set the plan for one gap. Taking planned bridges away costs an undo, but the gap being worked on (m.hot)
 // can change freely as long as it ends up with as many as it had when the player came to it.
 function put(m, e, n, no) {
@@ -575,7 +578,7 @@ function put(m, e, n, no) {
   return true;
 }
 
-// Step a gap through: one more bridge, two more, "no bridge" note, nothing.
+// Step a gap through: one more bridge, two more, "no bridge" note, nothing. A gap that already has a built bridge skips the note.
 // m.why says what got in the way: 'full' for a full plan, 'undos' for none left.
 export function plan(S, e) {
   const m = S.mission;
@@ -585,14 +588,14 @@ export function plan(S, e) {
   m.why = '';
   if (blocked(m.p, all, e)) return false;
   if (m.no.includes(e)) return put(m, e, 0, false);
-  const room = Math.min(2 - all[e], ...m.p.edges[e].map(i => limit(m.p, i) - count(m.p, all, i)));
-  if (room > 0) {
+  if (room(m.p, all, e) > 0) {
     if (plannedCount(m) < m.cap) return put(m, e, now + 1, false);
     m.why = 'full';
     // Someone coming back for a second bridge shouldn't lose the first. Another tap takes it away.
     if (now && m.hot?.e !== e) { m.hot = { e, had: now, paid: false }; return false; }
   }
-  if (put(m, e, 0, true)) return true;
+  if (!now && (!m.why || m.vals[e])) return false; // nothing fits here and there is nothing to take away
+  if (put(m, e, 0, !m.vals[e])) return true;
   m.why = 'undos';
   return m.hot?.e === e && now > m.hot.had && put(m, e, m.hot.had, false);
 }
