@@ -92,7 +92,7 @@ g[data-i]{cursor:pointer}
 @media(prefers-reduced-motion:reduce){.walker{display:none}}
 #board{-webkit-tap-highlight-color:transparent}
 @media(max-width:600px){header button{order:1}#stats{order:2;flex-basis:100%}}
-.report #tabs,.report #tools{display:none}
+.report #tools{display:none}
 @media(max-width:879px){.report #side{order:-1}}
 .verdict{margin:-16px -16px 0;padding:20px 16px;display:grid;gap:4px;background:#0d6e4a;color:#fff}.verdict.lost{background:#8f1030}
 .verdict h2{font-size:32px}.gains{font:400 28px/1.2 "Saira Stencil One",Impact,sans-serif;margin-top:8px}
@@ -128,7 +128,7 @@ header{padding-top:calc(12px + env(safe-area-inset-top))}
 @media(max-width:1239px){#note{margin-inline:16px}}
 @media(max-width:879px){
 html{scroll-padding-bottom:calc(84px + env(safe-area-inset-bottom))}
-body{padding-bottom:calc(72px + env(safe-area-inset-bottom))}body.away{padding-bottom:0}
+body{padding-bottom:calc(72px + env(safe-area-inset-bottom))}body.away:not(.report){padding-bottom:0}
 body:not(.chart) #field{display:none}
 #tabs{position:fixed;z-index:2;left:0;right:0;bottom:0;background:var(--panel);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
 #tabs:empty{display:none}
@@ -138,7 +138,7 @@ body:not(.chart) #field{display:none}
 }
 html{scroll-padding-top:calc(12px + var(--head,0px))}
 header{position:sticky;top:0;z-index:3}
-.away header{position:static}
+.away:not(.report) header{position:static}
 .whole{display:grid;gap:12px}#whole .whole{background:var(--panel);border-radius:6px;padding:16px;margin-bottom:16px}
 #sector{display:flex;justify-content:space-between;align-items:baseline;gap:12px;color:#fff;margin-top:12px;font-weight:600}#sector:empty{display:none}
 .plats{display:grid;gap:6px}
@@ -204,3 +204,4 @@ dialog{max-height:calc(100dvh - 32px);overflow-y:auto}
 .stock{flex-basis:100%;display:flex;gap:8px}.stock span{background:#0b3038;color:#fff;border-radius:6px;padding:6px 12px}.stock .out{background:#8f1030}
 .facts.pairs{grid-template-columns:repeat(2,minmax(0,1fr))}
 @media(max-width:350px){#stats{gap:6px}#stats dd{font-size:17px}}
+.log button{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;width:100%;text-align:left;font-weight:400}.log i{font-style:normal;font-size:24px;line-height:1;color:var(--soft)}

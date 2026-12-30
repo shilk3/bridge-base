@@ -9,6 +9,7 @@ const KEY = 'bridge-base-1';
 const C = 100, mid = v => v * C + C / 2;
 
 let S, view = 0, tab = 'ops', sel = null, manual = false, msg = '', undo = [], confirmNew = false, confirmQuit = false, jump = '';
+let old = null, older = false, logY = 0; // the old report being read, whether all are listed, and where the list was
 let show = 'all', sortBy = null, picked = new Set(); // the Crew screen: who is listed, in what order, and who is selected
 let moving = false, moveNote = '', codeShown = '', incoming = null; // moving a save, in the menu
 
@@ -148,25 +149,26 @@ const crewHead = `<li aria-hidden="true"><span class="muted">Grades, E to S</spa
 const stepList = () => S.won ? '' : `<div class="steps"><h3>Chapter ${S.sectors.length} of ${G.SECTORS.length}: ${G.SECTORS[S.sectors.length - 1].name}</h3><p>${G.plotOf(S.sectors.length - 1)}</p><ol>${G.steps(S).map((q, i, a) => `<li class="${q.done ? 'ok' : a.findIndex(w => !w.done) === i ? 'now' : ''}">${q.text}${q.done ? ' <b>Done</b>' : ''}</li>`).join('')}</ol>${G.canOpen(S).ok ? `<div class="acts"><button class="go" data-k="next" data-do="openNext">Open ${G.SECTORS[S.sectors.length].name}</button></div>` : ''}</div>`;
 const postButton = () => { const n = G.postable(S); return n ? `<div class="acts"><button class="go" data-k="post" data-do="post">Give ${n} idle crew a post</button></div>` : ''; };
 
-function summary(r) {
+// past is true for an old report opened from the list, which leaves out what to do next.
+function summary(r, past = false) {
   const story = r.kind === 'story', raid = r.kind === 'raid', plus = n => `+${n}`;
   const got = [];
   if (r.cash) got.push(`${plus(r.cash)} funds`);
   if (r.rp) got.push(`${plus(r.rp)} research`);
   if (r.recruits.length) got.push(`${plus(r.recruits.length)} recruit${r.recruits.length > 1 ? 's' : ''}`);
-  const joined = r.recruits.map(id => G.crewById(S, id)).filter(Boolean), open = G.canOpen(S);
+  const joined = past ? r.joined || [] : r.recruits.map(id => G.crewById(S, id)).filter(Boolean), open = G.canOpen(S);
   return `<div class="verdict ${r.won ? 'won' : 'lost'}"><h2>${raid ? r.won ? 'Attack repelled' : 'The attack got through' : r.won ? 'Operation complete' : 'Operation failed'}</h2><p>${r.name}${raid ? '' : `, ${story ? 'story' : 'side'} operation`}</p>${got.length ? `<p class="gains">${got.join('<br>')}</p>` : ''}</div>
-    <p>${raid ? r.won ? 'Your base is safe, and everyone at work has learned from it.' : `The platform is out of action for ${G.RULES.raidOut} days. Its crew keep their beds, but it produces nothing until it is repaired. On the board, yellow bridges are the ones you had left.` : r.won ? story ? S.won ? 'The last blockade is broken. You have won the campaign.' : r.finale ? 'That was the last operation of this chapter. The waters ahead are open to you.' : 'That moves the campaign forward. The next story operation needs more side wins first.' : 'This job is finished. A new set of side operations is ready.'
-      : `No reward this time.${story ? ' You can try this story operation again, with a new puzzle.' : ' New side operations have arrived.'}${S.mission ? ' On the board, red crosses mark any wrong bridges and yellow bridges are the ones you had left.' : ''}`}</p>
-    ${r.hurt.length ? `<p><b>Wounded:</b> ${r.hurt.map(esc).join(', ')}. Back in ${r.heal} day${r.heal > 1 ? 's' : ''}.</p>` : ''}
+    ${past ? '' : `<p>${raid ? r.won ? 'Your base is safe, and everyone at work has learned from it.' : `The platform is out of action for ${G.RULES.raidOut} days. Its crew keep their beds, but it produces nothing until it is repaired. On the board, yellow bridges are the ones you had left.` : r.won ? story ? S.won ? 'The last blockade is broken. You have won the campaign.' : r.finale ? 'That was the last operation of this chapter. The waters ahead are open to you.' : 'That moves the campaign forward. The next story operation needs more side wins first.' : 'This job is finished. A new set of side operations is ready.'
+      : `No reward this time.${story ? ' You can try this story operation again, with a new puzzle.' : ' New side operations have arrived.'}${S.mission ? ' On the board, red crosses mark any wrong bridges and yellow bridges are the ones you had left.' : ''}`}</p>`}
+    ${r.hurt.length ? `<p><b>Wounded:</b> ${r.hurt.map(esc).join(', ')}. ${past ? 'Out for' : 'Back in'} ${r.heal} day${r.heal > 1 ? 's' : ''}.</p>` : ''}
     ${r.lost ? `<p>You had no bed for ${r.lost} recruit${r.lost > 1 ? 's' : ''}, so ${r.lost > 1 ? 'they' : 'that one'} paid for passage instead. It’s included in the funds above.</p>` : ''}
-    ${joined.length ? `<h3>New recruits</h3><ul class="crew">${crewHead}${joined.map(c => crewRow(c, '<span></span>')).join('')}</ul>${postButton()}` : ''}
+    ${joined.length ? `<h3>New recruits</h3><ul class="crew">${crewHead}${joined.map(c => crewRow(c, '<span></span>')).join('')}</ul>${past ? '' : postButton()}` : ''}
     ${r.up?.length ? `<h3>${r.up.length} promotion${r.up.length > 1 ? 's' : ''}</h3><ul class="ups">${r.up.slice(0, 8).map(u => `<li>${icon(u.dept)}<span>${esc(u.name)}</span><b>${G.GRADES[u.grade]} in ${G.DEPTS[u.dept].name}</b></li>`).join('')}</ul>${r.up.length > 8 ? `<p class="muted">And ${r.up.length - 8} more.</p>` : ''}` : ''}
     <h3>Your base after day ${r.day}</h3>
     <table class="change"><tbody>${Object.keys(r.after).map(q => { const d = r.after[q] - r.before[q]; return `<tr><th>${q}</th><td>${r.before[q]}</td><td>${r.after[q]}</td><td class="${d < 0 ? 'down' : ''}">${d ? (d > 0 ? '+' : '−') + Math.abs(d) : 'Same'}</td></tr>`; }).join('')}</tbody></table>
     <p class="muted">Includes the day’s income of ${r.income} funds${r.study ? ` and ${r.study} research` : ''}.</p>
-    <h3>What to do next</h3><p>${next().text}</p>${stepList()}
-    <div class="acts"><button ${open.ok ? "" : 'class="go"'} data-k="home" data-do="home">${open.ok ? 'Later' : 'Return to Campaign'}</button></div>`;
+    ${past ? '<div class="acts"><button class="go" data-k="back" data-do="back">Back to Campaign</button></div>' : `<h3>What to do next</h3><p>${next().text}</p>${stepList()}
+    <div class="acts"><button ${open.ok ? "" : 'class="go"'} data-k="home" data-do="home">${open.ok ? 'Later' : 'Return to Campaign'}</button></div>`}`;
 }
 
 // One box for each bed: solid for crew at work, red for wounded, hollow for empty.
@@ -251,6 +253,7 @@ function platCard() {
 
 const PANELS = {
   ops() {
+    if (S.log[old]?.report) return summary(S.log[old].report, true);
     const ready = S.sectors[0].solved, st = G.storyOp(S);
     if (!ready) return '<h2>Campaign</h2><p>Corrigan’s ships have closed the strait. Build a base, gather a crew and break the blockade, one sector at a time.</p>' + stepList();
     const row = (o, id) => {
@@ -269,7 +272,7 @@ const PANELS = {
       <h2 class="band">Side operations</h2><p class="muted">Optional jobs that build up your base. You do one a day, then a new set arrives. Launch to solve it yourself, or simulate it for half the reward, experience and progress.</p>
       <ul class="list">${S.ops.map((o, i) => row(o, i)).join('')}</ul>
       <div class="acts"><button data-k="rest" data-do="rest">Rest for a day</button></div>
-      ${S.log.length ? `<h2 class="band">Reports</h2><ul class="log">${S.log.slice(0, 6).map(l => `<li><span class="odds ${l.good ? '' : 'low'}">Day ${l.day}</span> ${esc(l.text)}</li>`).join('')}</ul>` : ''}`;
+      ${S.log.length ? `<h2 class="band">Reports</h2><ul class="log">${S.log.slice(0, older ? S.log.length : 6).map((l, i) => { const line = `<span><b class="odds ${l.good ? '' : 'low'}">Day ${l.day}</b> ${esc(l.text)}</span>`; return `<li>${l.report ? `<button data-k="log${i}" data-do="past" data-v="${i}">${line}<i aria-hidden="true">›</i></button>` : line}</li>`; }).join('')}</ul>${S.log.length > 6 ? `<div class="acts"><button data-k="older" data-do="older">${older ? 'Show fewer' : 'Show older reports'}</button></div>` : ''}` : ''}`;
   },
   base() {
     const s = S.sectors[view];
@@ -349,7 +352,7 @@ function render() {
     : !s || s.solved ? say
     : `${say}<button data-k="undo" data-do="undo" ${undo.length ? '' : 'disabled'}>Undo</button><button data-k="clear" data-do="clear" ${s.vals.some(v => v) ? '' : 'disabled'}>Clear</button>`;
   $('card').innerHTML = !m && !r && s?.solved ? platCard() : '';
-  $('tabs').innerHTML = m || r ? '' : [['ops', 'Campaign'], ['base', 'Base'], ['crew', 'Crew'], ['lab', 'Lab']].map(([id, n]) => `<button data-k="tab${id}" data-do="tab" data-v="${id}" aria-pressed="${tab === id}">${TABS[id]}${n}</button>`).join('');
+  $('tabs').innerHTML = m && !r ? '' : [['ops', 'Campaign'], ['base', 'Base'], ['crew', 'Crew'], ['lab', 'Lab']].map(([id, n]) => `<button data-k="tab${id}" data-do="tab" data-v="${id}" aria-pressed="${r ? id === 'ops' : tab === id}">${TABS[id]}${n}</button>`).join('');
   $('panel').innerHTML = r ? summary(r) : m ? briefing(m) : PANELS[tab]();
   $('menubox').innerHTML = menu();
   $('panel').dataset.tab = r ? 'report' : m ? 'mission' : tab;
@@ -413,13 +416,14 @@ function cycle(e) {
 
 // Back to the first screen, after the whole game has been replaced.
 function fresh() {
+  old = null; older = false;
   view = 0; sel = null; tab = 'ops'; undo = []; msg = ''; confirmQuit = false; show = 'all'; sortBy = null; picked.clear(); incoming = null;
   document.body.style.minHeight = '';
   ACT.unmenu(); scrollTo(0, 0);
 }
 const ACT = {
   sector: v => { view = +v; sel = null; undo = []; msg = ''; },
-  tab: v => { document.body.style.minHeight = ''; tab = v; picked.clear(); msg = ''; if (phone.matches) scrollTo(0, 0); },
+  tab: v => { if (report()) ACT.home(); document.body.style.minHeight = ''; tab = v; picked.clear(); msg = ''; if (phone.matches) scrollTo(0, 0); },
   open: () => { if (G.openSector(S)) { undo = []; msg = ''; tab = 'base'; } },
   openNext: () => {
     if (!G.openSector(S)) return;
@@ -451,6 +455,9 @@ const ACT = {
   stay: () => { confirmQuit = false; },
   quit2: () => { G.abandon(S); confirmQuit = false; scrollTo(0, 0); },
   post: () => { G.postIdle(S); msg = report() ? '' : 'Everyone who fits has a post.'; },
+  past: v => { logY = scrollY; old = +v; scrollTo(0, 0); },
+  back: () => { requestAnimationFrame(() => scrollTo(0, logY)); },
+  older: () => { older = !older; },
   home: () => {
     S.mission = S.report = null;
     undo = []; msg = ''; tab = 'ops';
@@ -513,6 +520,7 @@ document.addEventListener('click', ev => {
     // Changing sector must not move the page, even if something above it grows or the page gets shorter.
     const y = b.dataset.do === 'sector' ? $('sectors').getBoundingClientRect().top : null;
     if (y !== null) document.body.style.minHeight = `${scrollY + innerHeight}px`;
+    if (!['past', 'menu', 'unmenu'].includes(b.dataset.do)) old = null; // anything else closes an old report
     ACT[b.dataset.do](b.dataset.v); update();
     if (y !== null) {
       const to = scrollY + $('sectors').getBoundingClientRect().top - y;

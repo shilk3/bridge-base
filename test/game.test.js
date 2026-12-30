@@ -555,3 +555,17 @@ test('the Intel number is exactly how many bridges can be planned', () => {
   G.startOp(S, { kind: 'funds', name: 'Test', reward: 1, n: 10, diff: 1 });
   assert.equal(S.mission.cap, G.planLimit(S));
 });
+
+test('an old report keeps what it showed on the day', () => {
+  const S = built(), r = G.finishOp(S, { kind: 'crew', name: 'Test', reward: 2, diff: 1 }, true);
+  const kept = JSON.parse(JSON.stringify(S.log[0].report));
+  assert.deepEqual(kept, JSON.parse(JSON.stringify(r)));
+  assert.equal(kept.after.Intel, G.planLimit(S));
+  const c = G.crewById(S, r.recruits[0]); c.apt = [6, 6, 6, 6, 6];
+  assert.deepEqual(S.log[0].report.joined, kept.joined);
+  S.rp = 1e6; G.research(S, 'suits');
+  assert.equal(S.log[0].report, undefined);
+  for (let i = 0; i < 40; i++) G.finishOp(S, { kind: 'funds', name: 'Test', reward: 2, diff: 1 }, true);
+  assert.equal(S.log.length, 30);
+  assert.ok(G.readSave(G.saveCode(S)));
+});

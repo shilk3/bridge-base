@@ -467,7 +467,8 @@ export const undos = (S, op) => RULES.undoAt.reduce((n, [r, v]) => totals(S).pow
 export const intelFrom = signals => RULES.planBase + intelLevel(signals);
 export const planLimit = S => intelFrom(totals(S).out[1]);
 
-function note(S, text, good) { S.log.unshift({ day: S.day, text, good }); S.log.length = Math.min(S.log.length, 30); }
+// report is what an operation's own report showed, so it can be opened again later.
+function note(S, text, good, report) { S.log.unshift({ day: S.day, text, good, ...report && { report } }); S.log.length = Math.min(S.log.length, 30); }
 
 function addCrew(S, n) {
   const joined = [];
@@ -502,7 +503,7 @@ function train(S, points) {
 // Settle an operation. share is the part of the reward paid; hurt is how many people a success wounded.
 export const passage = t => Math.round(RULES.passage * (1 + t) / 10) * 10;
 export function finishOp(S, op, won, share = 1, hurtCount = 0) {
-  const count = () => ({ Funds: S.funds, Research: S.rp, Crew: S.crew.length, Power: totals(S).power });
+  const count = () => ({ Funds: S.funds, Research: S.rp, Crew: S.crew.length, Power: totals(S).power, Intel: planLimit(S) });
   const r = { won, name: op.name, kind: op.kind, finale: !!op.finale, day: S.day, before: count(), cash: 0, rp: 0, recruits: [], lost: 0, hurt: [], up: [] };
   let text;
   const part = v => Math.ceil(v * share);
@@ -510,7 +511,9 @@ export function finishOp(S, op, won, share = 1, hurtCount = 0) {
     const gains = [];
     if (op.kind === 'rp') { r.rp = part(op.reward); S.rp += r.rp; }
     const want = ['crew', 'story'].includes(op.kind) ? part(op.reward) + (op.kind === 'crew' ? bonus(S, 'recruits') : 0) : 0;
-    r.recruits = addCrew(S, want).map(c => c.id);
+    const joined = addCrew(S, want);
+    r.recruits = joined.map(c => c.id);
+    r.joined = joined.map(c => ({ name: c.name, apt: [...c.apt] })); // as they were on the day
     r.lost = want - r.recruits.length;
     // People you have no room for pay for passage instead.
     r.cash = part(op.kind === 'funds' ? op.reward : op.cash || 0) + r.lost * passage(tier(S));
@@ -534,7 +537,7 @@ export function finishOp(S, op, won, share = 1, hurtCount = 0) {
     text = `${op.name}: failed.${hurt.length ? ` Wounded: ${hurt.join(', ')}.` : ' Everyone got back unhurt.'}`;
   }
   if (op.kind === 'raid') S.raid = null;
-  note(S, text, won);
+  note(S, text, won, r);
   const t = totals(S);
   r.income = t.income; r.study = t.out[2]; r.heal = t.heal;
   endDay(S);
