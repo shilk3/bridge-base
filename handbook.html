@@ -77,7 +77,7 @@ input{width:100%;height:44px;accent-color:#f0602b}:focus-visible{outline:3px sol
   <p>A platform’s number is also how many crew it holds. Tap a finished platform on the sea chart and its details open underneath, where you choose its department. You can change it at any time for free, and the crew stay where they are.</p>
   <div class="depts" id="depts"></div>
   <h3>Intel levels</h3>
-  <p>Add up the output of all your Intel platforms. Every level you reach stays active while your intel is that high, and the effects add up. Select an Intel platform to see your level and what comes next.</p>
+  <p>Add up the output of all your Intel platforms. Each level lets you plan one more bridge at once in an operation, and also adds what is in the table. Every level you reach stays active while your intel is that high, and the effects add up. Select an Intel platform to see your level and what comes next.</p>
   <table><thead><tr><th class="n">Level</th><th class="n">Intel</th><th>What it adds</th></tr></thead><tbody id="intel"></tbody></table>
   <h3>Seeing what a platform makes</h3>
   <p>The figure under each platform is what it makes right now: power for Strike, intel for Intel, research a day for Lab, funds a day for Supply, and healing for Medical. Its details compare empty, now and full. An empty platform makes nothing, and every extra crew member adds their own grade, so there is no bonus for filling one completely. The figure for full is an estimate that fills the empty beds with your best idle crew, then with people of average skill.</p>
@@ -113,13 +113,17 @@ input{width:100%;height:44px;accent-color:#f0602b}:focus-visible{outline:3px sol
   <h3>Unlocking the story</h3><p id="unlock"></p>
   <p>After each operation, a report shows what you gained, who was wounded, how your base changed and what to do next. The bar at the top of the game always shows your next step, usually with a button that does it or takes you there.</p>
   <h3>Every launch is a puzzle</h3>
-  <p>Launching gives you a new Bridges puzzle to solve. Bridges you build here are final, and a wrong one is a mistake.</p>
+  <p>Launching gives you a new Bridges puzzle to solve. Bridges you build here are final, and one wrong bridge fails the operation.</p>
   <ul>
-    <li><b>Plan.</b> Tap a gap, or drag, to plan one bridge, then two, then a cross that notes “no bridge here”. Plan as many gaps as you like, even the whole board. Planned bridges are yellow, count towards each platform’s number, and can be undone or cleared.</li>
-    <li><b>Build.</b> Press Build to commit everything you have planned. Correct bridges stay. Each gap with more bridges than the solution is one mistake, and what you planned there collapses.</li>
-    <li><b>Take your time.</b> There is no time limit, and you can close the game and come back. Abandoning counts as a failure.</li>
+    <li><b>Plan.</b> Tap a gap, or drag, to plan one bridge, then two, then a cross that notes “no bridge here”. Planned bridges are yellow and count towards each platform’s number. You can only have so many planned at once.</li>
+    <li><b>Change your mind.</b> Taking away a planned bridge uses one undo, whether you tap the gap or press Undo. Adding bridges and marking crosses is free. So is changing the gap you have just tapped, until you touch another one. With no undos left, planned bridges have to stay.</li>
+    <li><b>Build.</b> Press Build to commit everything you have planned. If they are all correct they stay, and you can plan more. A gap with more bridges than the solution fails the operation. One with fewer is fine, and you can add the second bridge later.</li>
+    <li><b>Take your time.</b> There is no time limit, and you can close the game and come back.</li>
+    <li><b>Give up.</b> This counts as a failure, so it wounds Strike crew, earns nothing and ends the day.</li>
   </ul>
-  <h3>Power decides how many mistakes you survive</h3>
+  <h3>Intel decides how far you can plan</h3>
+  <p id="planning"></p>
+  <h3>Power decides how many undos you get</h3>
   <p id="power"></p>
   <table><thead><tr><th>Your power, compared with the operation</th><th>What happens</th></tr></thead><tbody id="spare"></tbody></table>
   <h3>Reading the list</h3>
@@ -194,10 +198,11 @@ $('growth').textContent = `Every operation you solve and every attack you repel 
 $('finding').textContent = `Recruiting operations bring the most people, from ${sideReward('crew', 0, 0)} at a time early on to ${sideReward('crew', 6, 1)} late in the campaign. Each story operation brings ${storyReward(0).reward}, or ${storyReward(0, true).reward} for the last of a chapter. From the second sector, people also move in when you solve a new sector’s puzzle: ${R.settlers * 2} the first time, and up to ${R.settlers * SECTORS.length} by the last.`;
 $('room').textContent = `Your crew limit is every bed on your finished platforms plus ${R.barracks} in the barracks, which upgrades can raise. Recruits you have no room for pay for passage instead, from ${R.passage} funds each early on to ${passage(6)} in the last sector.`;
 $('unlock').textContent = `Each story operation unlocks after you win a number of side operations. That number is random each time: ${need(0)} in the first sector, rising to ${need(SECTORS.length - 1)} in the last. Campaign shows how many the next one needs. A simulated win counts as half. Only wins since the last story operation count, and losses never take any away. If you fail a story operation, it stays unlocked and you can try again with a new puzzle.`;
-$('wounds').innerHTML = `A failed operation wounds one to three Strike crew, more later in the campaign. If you succeed after making mistakes, each mistake wounds one. A simulated success has a ${pc(R.hurtOnWin)} chance of wounding one. Wounded crew keep their bed but produce nothing for up to ${R.healDays} days. Medical shortens that, to 1 day at best. Nobody dies. If wounds leave you without enough power to launch, send other crew to Strike or use the Rest button in Campaign until they recover. If Strike has empty beds, Campaign also offers a <b>Move crew to Strike</b> button, which moves as few people as it can.`;
+$('wounds').innerHTML = `A failed operation wounds one to three Strike crew, more later in the campaign. A simulated success has a ${pc(R.hurtOnWin)} chance of wounding one. Wounded crew keep their bed but produce nothing for up to ${R.healDays} days. Medical shortens that, to 1 day at best. Nobody dies. If wounds leave you without enough power to launch, send other crew to Strike or use the Rest button in Campaign until they recover. If Strike has empty beds, Campaign also offers a <b>Move crew to Strike</b> button, which moves as few people as it can.`;
 $('power').textContent = `Power is all your Strike output, plus any upgrades. Each operation has a difficulty to compare it with.`;
-rows('spare', [[`Under ${pc(R.minPower)}`, 'You cannot launch it'], [`${pc(R.minPower)} or more`, 'The first mistake fails it'], ...R.spareAt.map((v, i) => [`${pc(v)} or more`, `You survive ${i + 1} mistake${i ? 's' : ''}`])]);
-$('reading').textContent = `Campaign shows three boxes for each operation: size, difficulty and reward. Difficulty compares your power with the operation, so it changes as your base does. Hard (red) allows no mistakes, Medium (orange) allows one and Easy (green) allows two or more. Too hard (grey) means you need more power to launch. It doesn’t measure the puzzle itself: bigger boards and fog take more working out.`;
+rows('spare', [[`Under ${pc(R.minPower)}`, 'You cannot launch it'], [`${pc(R.minPower)} or more`, `${R.undoAt[0][1]} undo`], ...R.undoAt.slice(1).map(([v, n]) => [`${pc(v)} or more`, `${n} undos`])]);
+$('planning').textContent = `You can have ${R.planBase} bridges planned at once, plus 1 for each Intel level, so up to ${R.planBase + INTEL.length}. A double bridge counts as two. Building your plan makes room for more.`;
+$('reading').textContent = `Campaign shows three boxes for each operation: size, difficulty and reward. Difficulty compares your power with the operation, so it changes as your base does. Hard (red), Medium (orange) and Easy (green) give you ${R.undoAt.map(q => q[1]).join(', ').replace(/, (?=[^,]*$)/, ' and ')} undos. Too hard (grey) means you need more power to launch. It doesn’t measure the puzzle itself: bigger boards and fog take more working out.`;
 $('sizes').textContent = `Side operations have ${sideSize(0, R.sideMin)} to ${sideSize(0, R.sideMax)} platforms at the start and ${sideSize(6, R.sideMin)} to ${sideSize(6, R.sideMax)} by the last sector. Story operations grow from ${storySize(0)} to ${storySize(6.9, true)}. The game makes ${R.choices} puzzles each time and gives you the hardest.`;
 const prize = n => raidPrize(n), [every, most] = R.raidEvery;
 $('raidwhen').textContent = `Once you have built ${R.raidFrom} sectors, the enemy attacks one of your platforms every ${every} to ${most} days. You get ${R.warn} day’s warning, and Intel levels and an upgrade can add more. The target is ringed in red on the sea chart. When the attack arrives you have to defend before launching anything else, but you can move crew first. Defending takes the day. Attacks stop when you win the campaign.`;

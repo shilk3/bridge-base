@@ -72,40 +72,90 @@ test('solving an operation pays the reward and takes a day', () => {
   assert.equal(S.funds, funds + 100 + income);
   assert.equal(S.day, 2);
 });
-test('planning is free, but one wrong bridge fails an underpowered operation', () => {
+test('a wrong bridge does nothing until it is built, then fails the operation', () => {
   const { S } = mission(0.8), e = wrongGap(S.mission);
   G.plan(S, e);
   assert.equal(S.mission.over, null);
   assert.equal(G.build(S).won, false);
   assert.equal(S.day, 2);
 });
-test('extra power survives mistakes, and each one wounds someone', () => {
-  const { S } = mission(1.5);
-  assert.equal(S.mission.spare, 2);
-  assert.ok(place(S, wrongGap(S.mission), 1).misses === 1);
-  assert.ok(solve(S).won);
-  assert.equal(S.crew.filter(c => c.hurt).length, 1);
+test('power sets the undos, and Intel sets how many bridges can be planned', () => {
+  for (const [power, undos] of [[0.8, 1], [1, 3], [1.4, 3], [1.5, 6]]) assert.equal(mission(power).S.mission.undos, undos);
+  const { S, op } = mission(1);
+  assert.equal(S.mission.cap, G.RULES.planBase);
+  S.tech = ['plans'];
+  assert.equal(G.undos(S, op), 5);
+  assert.equal(G.planLimit(withIntel(30)), G.RULES.planBase + 3);
 });
-test('a plan can cover the whole board and is built in one go', () => {
+// Two gaps that can both hold a planned bridge.
+const pair = power => {
+  for (;;) {
+    const { S } = mission(power), m = S.mission, gaps = m.p.sol.map((v, e) => e).filter(e => m.p.sol[e]);
+    for (const a of gaps) for (const b of gaps) if (a !== b && m.p.edges[a].every(i => m.p.isl[i][2] >= 3) && !m.p.edges[a].some(i => m.p.edges[b].includes(i))) return { S, m, a, b };
+  }
+};
+test('taking a planned bridge away costs an undo, but slips and crosses are free', () => {
+  const { S, m, a, b } = pair(0.8);
+  G.plan(S, a); G.plan(S, a); G.plan(S, a); // one, two, cross
+  assert.deepEqual([m.plan[a], m.no.includes(a), m.undos], [undefined, true, 1]);
+  G.plan(S, a); G.plan(S, a); // nothing, one
+  G.plan(S, b);
+  assert.deepEqual([m.plan, m.undos], [{ [a]: 1, [b]: 1 }, 1]);
+  G.plan(S, a); G.plan(S, a); // two, cross: the bridge from earlier is gone
+  assert.equal(m.undos, 0);
+  G.plan(S, a); G.plan(S, a); // changed their mind: back to one
+  assert.deepEqual([m.plan[a], m.undos], [1, 1]);
+});
+test('with no undos left, planned bridges stay but a slip can still be put right', () => {
+  const { S, m, a, b } = pair(0.8);
+  m.undos = 0;
+  G.plan(S, a); G.plan(S, b);
+  assert.ok(G.plan(S, a)); assert.equal(m.plan[a], 2);
+  assert.ok(G.plan(S, a)); assert.deepEqual([m.plan[a], m.why], [1, 'undos']);
+  assert.equal(G.takeBack(S, { e: b, n: 0, no: false }), false);
+  assert.deepEqual([m.plan, m.undos], [{ [a]: 1, [b]: 1 }, 0]);
+});
+test('the Undo button is free for the last gap and costs for earlier ones', () => {
+  const { S, m, a, b } = pair(1);
+  const steps = [a, b].map(e => { const q = G.planStep(m, e); G.plan(S, e); return q; });
+  assert.ok(G.takeBack(S, steps[1])); assert.equal(m.undos, 3);
+  assert.ok(G.takeBack(S, steps[0])); assert.deepEqual([m.undos, m.plan], [2, {}]);
+});
+test('a full plan takes no more bridges, and never removes one by surprise', () => {
+  const { S, m, a, b } = pair(1);
+  m.cap = 2;
+  G.plan(S, a); G.plan(S, b);
+  assert.equal(G.plan(S, a), false);
+  assert.deepEqual([m.plan, m.why, m.undos], [{ [a]: 1, [b]: 1 }, 'full', 3]);
+  const c = m.p.edges.findIndex((q, e) => e !== a && e !== b && !blocked(m.p, G.withPlan(m), e) && q.every(i => m.p.isl[i][2] > count(m.p, G.withPlan(m), i)));
+  if (c >= 0) { G.plan(S, c); assert.ok(m.no.includes(c) && G.plannedCount(m) === 2, 'crosses still work'); }
+  G.build(S);
+  if (!m.over) { assert.equal(G.plannedCount(m), 0); assert.equal(m.undos, 3); }
+});
+test('one wrong bridge fails the operation however strong you are', () => {
+  const { S } = mission(3), e = wrongGap(S.mission);
+  G.plan(S, e);
+  const r = G.build(S);
+  assert.equal(r.won, false);
+  assert.deepEqual(S.mission.bad, [e]);
+  assert.equal(r.hurt.length, 1);
+  const T = mission(3).S; T.tech = ['medics'];
+  assert.equal(G.abandon(T).hurt.length, 0);
+});
+test('an operation launched before the limits gets them when loaded', () => {
+  const { S } = mission(1), m = S.mission;
+  delete m.undos; delete m.cap; delete m.hot; m.spare = 1; m.misses = 1;
+  G.migrate(S);
+  assert.deepEqual([m.undos, m.cap], [3, G.RULES.planBase]);
+  assert.ok(solve(S).won);
+});
+test('a plan can cover the whole board if the limit allows', () => {
   const { S } = mission(0.8), m = S.mission;
+  m.cap = 99;
   m.p.sol.forEach((v, e) => { for (let k = 0; k < v; k++) assert.ok(G.plan(S, e)); });
   assert.deepEqual(G.withPlan(m), m.p.sol);
   assert.ok(m.vals.every(v => v === 0));
   assert.ok(G.build(S).won);
-});
-test('a mixed plan keeps the right bridges and counts each wrong gap', () => {
-  // Look for a board that has a wrong gap and a right one that don't touch or cross.
-  let S, m, bad, good = -1;
-  for (let t = 0; good < 0; t++) {
-    assert.ok(t < 50);
-    ({ S } = mission(1.5));
-    m = S.mission; bad = wrongGap(m);
-    G.plan(S, bad);
-    good = m.p.sol.findIndex((v, e) => v && !m.p.edges[e].some(i => m.p.edges[bad].includes(i)) && !blocked(m.p, G.withPlan(m), e));
-  }
-  G.plan(S, good);
-  assert.equal(G.build(S).misses, 1);
-  assert.deepEqual([m.vals[bad], m.vals[good], m.misses, G.plannedCount(m)], [0, 1, 1, 0]);
 });
 test('planning never overfills a platform or crosses another planned bridge', () => {
   for (let r = 0; r < 10; r++) {
@@ -113,6 +163,7 @@ test('planning never overfills a platform or crosses another planned bridge', ()
     for (let k = 0; k < 300; k++) {
       G.plan(S, Math.floor(Math.random() * m.vals.length));
       const all = G.withPlan(m);
+      assert.ok(m.undos >= 0 && G.plannedCount(m) <= m.cap);
       m.p.isl.forEach((q, i) => assert.ok(count(m.p, all, i) <= q[2]));
       all.forEach((v, e) => assert.ok(v <= 2 && !(v && blocked(m.p, all, e))));
     }

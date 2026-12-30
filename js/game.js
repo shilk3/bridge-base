@@ -23,7 +23,10 @@ export const RULES = {
   goodPay: 1.5, // what well-paid jobs pay, once Intel can find them
   baseFunds: 40, fundsPer: 2, healDays: 4, healPer: 30,
   evenOdds: 0.7, slope: 0.8, minOdds: 0.05, maxOdds: 0.97, hurtOnWin: 0.2,
-  minPower: 0.75, easiest: 0.2, spareAt: [1, 1.5], simShare: 0.5, choices: 80,
+  minPower: 0.75, easiest: 0.2, 
+  // Undos in an operation, by power compared with its difficulty. Bridges planned at once: planBase, plus 1 for each Intel level.
+  undoAt: [[0.75, 1], [1, 3], [1.5, 6]], planBase: 4,
+  simShare: 0.5, choices: 80,
   raidFrom: 2, raidEvery: [3, 5], warn: 1,
   raidDiff: 0.7, raidMoves: 1, raidSteps: [0.75, 1, 1.5], raidOut: 3,
   sideMin: 0.45, sideMax: 0.95,
@@ -89,9 +92,9 @@ export const TECH = [
   { id: 'armour', name: 'Ceramic armour', rp: 6400, fx: { strike: 0.08 }, does: 'Strike platforms make 8% more' },
   { id: 'cables', name: 'Suspension cables', rp: 8000, fx: { link: 0.1 }, does: 'Each bridge between matching departments adds another 10 points' },
   { id: 'decoys', name: 'Decoy boats', rp: 10000, fx: { raidMoves: 1 }, does: 'Another spare move in every attack' },
-  { id: 'medics', name: 'Medics aboard', rp: 12500, fx: { safe: 1 }, does: 'Mistakes in an operation you win no longer wound anyone' },
+  { id: 'medics', name: 'Medics aboard', rp: 12500, fx: { safe: 1 }, does: 'One fewer person is wounded when an operation fails' },
   { id: 'flagship', name: 'A flagship of your own', rp: 15500, fx: { power: 120 }, does: '+120 operation power' },
-  { id: 'plans', name: 'Backup plans', rp: 19000, fx: { spare: 1 }, does: 'Survive one more mistake in every operation' },
+  { id: 'plans', name: 'Backup plans', rp: 19000, fx: { undos: 2 }, does: 'Two more undos in every operation' },
   { id: 'tower', name: 'Signal tower', rp: 24000, fx: { intel: 0.2, strike: 0.1 }, does: 'Strike platforms make 10% more, and Intel 20% more' },
 ];
 
@@ -189,6 +192,9 @@ export function readSave(code) {
 
 // Campaigns begun when every sector had the same ten operations: keep what is won, and roll the rest.
 export function migrate(S) {
+  // An operation launched before undos and plans were limited.
+  const m = S.mission;
+  if (m && !m.raid && m.undos === undefined) { m.undos = undos(S, m.op); m.cap = planLimit(S); }
   if (S.chapters) return S;
   const old = [0, 1, 2, 3, 5, 6, 7, 9, 10, 11], k = Math.floor(S.story / 10), won = S.story % 10;
   S.chapters = SECTORS.map((_, q) => q < k ? { ops: old, need: old.map(() => RULES.sideNeed[q]) } : rollChapter(q, q === k ? old.slice(0, won) : []));
@@ -456,8 +462,9 @@ export function storyOp(S) {
 
 export const chance = (S, op) => oddsFor(totals(S).power, op.diff);
 export const canLaunch = (S, op) => !op.locked && totals(S).power >= op.diff * RULES.minPower;
-// How many wrong bridges the squad can survive.
-export const spare = (S, op) => RULES.spareAt.filter(r => totals(S).power >= op.diff * r).length + bonus(S, 'spare');
+// Planned bridges the player may take back during an operation, and how many they can have planned at once.
+export const undos = (S, op) => RULES.undoAt.reduce((n, [r, v]) => totals(S).power >= op.diff * r ? v : n, RULES.undoAt[0][1]) + bonus(S, 'undos');
+export const planLimit = S => RULES.planBase + intelLevel(totals(S).out[1]);
 
 function note(S, text, good) { S.log.unshift({ day: S.day, text, good }); S.log.length = Math.min(S.log.length, 30); }
 
@@ -512,7 +519,7 @@ export function finishOp(S, op, won, share = 1, hurtCount = 0) {
     if (r.rp) gains.push(`${r.rp} research`);
     if (got) gains.push(`${got} recruit${got > 1 ? 's' : ''}`);
     r.up = train(S, share);
-    const hurt = r.hurt = wound(S, bonus(S, 'safe') && op.kind !== 'raid' && share === 1 ? 0 : hurtCount);
+    const hurt = r.hurt = wound(S, hurtCount);
     if (op.kind === 'story') { S.story++; S.side = 0; if (!stage(S).of) S.won = true; }
     else if (op.kind !== 'raid') S.side += share === 1 ? 1 : RULES.simWin;
     text = `${op.name}: success. You gained ${gains.join(' and ')}.${hurt.length ? ` Wounded: ${hurt.join(', ')}.` : ''}`;
@@ -522,7 +529,7 @@ export function finishOp(S, op, won, share = 1, hurtCount = 0) {
     pl.out = RULES.raidOut + 1; // endDay takes one off straight away
     text = `${op.name}: the attack got through. The platform is out of action for ${RULES.raidOut} days.${hurt.length ? ` Wounded: ${hurt.join(', ')}.` : ''}`;
   } else {
-    const hurt = r.hurt = wound(S, 1 + Math.min(2, Math.floor(tier(S) / 2)));
+    const hurt = r.hurt = wound(S, 1 + Math.min(2, Math.floor(tier(S) / 2)) - bonus(S, 'safe'));
     text = `${op.name}: failed.${hurt.length ? ` Wounded: ${hurt.join(', ')}.` : ' Everyone got back unhurt.'}`;
   }
   if (op.kind === 'raid') S.raid = null;
@@ -546,7 +553,7 @@ export function simulate(S, op) {
 export function startOp(S, op) {
   if (S.mission || raidDue(S) || !canLaunch(S, op)) return false;
   const p = puzzleOf(op.n, Math.floor(Math.random() * 1e9), op.fog);
-  S.mission = { op, p, vals: p.edges.map(() => 0), no: [], plan: {}, spare: spare(S, op), misses: 0, over: null };
+  S.mission = { op, p, vals: p.edges.map(() => 0), no: [], plan: {}, undos: undos(S, op), cap: planLimit(S), hot: null, why: '', over: null };
   return true;
 }
 
@@ -554,21 +561,51 @@ export function startOp(S, op) {
 export const withPlan = m => m.vals.map((v, e) => v + (m.plan[e] || 0));
 export const plannedCount = m => Object.values(m.plan).reduce((a, b) => a + b, 0);
 
+// Set the plan for one gap. Taking planned bridges away costs an undo, but the gap being worked on (m.hot)
+// can change freely as long as it ends up with as many as it had when the player came to it.
+function put(m, e, n, no) {
+  const hot = m.hot?.e === e ? m.hot : { e, had: m.plan[e] || 0, paid: false }, paid = n < hot.had;
+  const left = m.undos - paid + hot.paid;
+  if (left < 0) return false;
+  m.undos = left;
+  m.hot = { ...hot, paid };
+  if (n) m.plan[e] = n; else delete m.plan[e];
+  m.no = m.no.filter(q => q !== e);
+  if (no) m.no.push(e);
+  return true;
+}
+
 // Step a gap through: one more bridge, two more, "no bridge" note, nothing.
+// m.why says what got in the way: 'full' for a full plan, 'undos' for none left.
 export function plan(S, e) {
   const m = S.mission;
   if (!m || m.over) return false;
   if (m.raid) return planRaid(m, e);
   const all = withPlan(m), now = m.plan[e] || 0;
+  m.why = '';
   if (blocked(m.p, all, e)) return false;
-  if (m.no.includes(e)) { m.no = m.no.filter(q => q !== e); return true; }
+  if (m.no.includes(e)) return put(m, e, 0, false);
   const room = Math.min(2 - all[e], ...m.p.edges[e].map(i => limit(m.p, i) - count(m.p, all, i)));
-  if (room > 0) m.plan[e] = now + 1;
-  else { delete m.plan[e]; m.no.push(e); }
-  return true;
+  if (room > 0) {
+    if (plannedCount(m) < m.cap) return put(m, e, now + 1, false);
+    m.why = 'full';
+    // Someone coming back for a second bridge shouldn't lose the first. Another tap takes it away.
+    if (now && m.hot?.e !== e) { m.hot = { e, had: now, paid: false }; return false; }
+  }
+  if (put(m, e, 0, true)) return true;
+  m.why = 'undos';
+  return m.hot?.e === e && now > m.hot.had && put(m, e, m.hot.had, false);
 }
 
-// Build every planned bridge. Right ones stay. Each gap with too many is a mistake, and its planned bridges collapse.
+// The Undo button: put a gap back to how it was before a step.
+export const planStep = (m, e) => ({ e, n: m.plan[e] || 0, no: m.no.includes(e) });
+export function takeBack(S, { e, n, no }) {
+  const m = S.mission;
+  m.why = put(m, e, n, no) ? '' : 'undos';
+  return !m.why;
+}
+
+// Build every planned bridge. A gap with too many fails the operation.
 export function build(S) {
   const m = S.mission;
   if (!m || m.over || !plannedCount(m)) return null;
@@ -578,17 +615,16 @@ export function build(S) {
     const e = +key;
     if (m.vals[e] + add > m.p.sol[e]) bad.push(e); else m.vals[e] += add;
   }
-  m.plan = {};
-  m.misses += bad.length;
-  if (m.misses > m.spare) { m.bad = bad; return close(S, false); }
-  return status(m.p, m.vals).solved ? close(S, true) : { misses: bad.length };
+  m.plan = {}; m.hot = null; m.why = '';
+  if (bad.length) { m.bad = bad; return close(S, false); }
+  return status(m.p, m.vals).solved ? close(S, true) : { misses: 0 };
 }
 export const abandon = S => S.mission && !S.mission.over ? close(S, false) : null;
 function close(S, won) {
   const m = S.mission;
   m.plan = {};
   m.order = [];
-  m.over = finishOp(S, m.op, won, 1, m.raid ? 0 : m.misses);
+  m.over = finishOp(S, m.op, won);
   return m.over;
 }
 

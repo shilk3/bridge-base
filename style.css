@@ -198,3 +198,4 @@ dialog{max-height:calc(100dvh - 32px);overflow-y:auto}
 .facts .pay1{background:#a9cdf6}.facts .pay2{background:#dcc3f3}.facts .pay3{background:#fcea9f}
 .facts small{color:inherit}.facts .easy,.facts .fair,.facts .hard,.facts .no,.facts .pay1,.facts .pay2,.facts .pay3{color:#0b3038}
 @media (max-width:350px){.facts{gap:4px}.facts div{padding:8px 5px}.facts span,.facts small{font-size:12px}}
+.stock{flex-basis:100%;display:flex;gap:8px}.stock span{background:#0b3038;color:#fff;border-radius:6px;padding:6px 12px}.stock .out{background:#8f1030}

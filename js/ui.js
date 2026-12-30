@@ -100,7 +100,7 @@ function mini(s) {
   return `<svg viewBox="0 0 ${p.w * C} ${p.h * C}" aria-hidden="true">${lines}${p.isl.map((q, i) => `<circle cx="${mid(q[0])}" cy="${mid(q[1])}" r="38" fill="#f0602b" class="${s.plats[i].dept === null ? '' : 'd' + s.plats[i].dept}"/>`).join('')}</svg>`;
 }
 
-const left = m => { const n = m.spare - m.misses; return n ? `you can survive ${n} more wrong bridge${n > 1 ? 's' : ''}.` : 'one wrong bridge and it fails.'; };
+const WHY = { full: m => `Your plan is full at ${m.cap} bridges. Build some before you plan more.`, undos: () => 'You have no undos left, so planned bridges have to stay.' };
 
 const report = () => S.mission?.over || S.report;
 
@@ -108,7 +108,7 @@ function goal() {
   const m = S.mission, r = report();
   if (r) return { text: `Day ${r.day} report` };
   if (m?.raid) return { text: `Connect the blue platform to the red one. The enemy arrives in ${m.foe} move${m.foe > 1 ? 's' : ''}.` };
-  if (m) return { text: `${m.op.name}: ${left(m)}` };
+  if (m) return { text: `${m.op.name}: one wrong bridge and it fails.` };
   const step = next();
   // The Campaign screen has its own buttons for these.
   if (tab === 'ops' && ['defend', 'openNext', 'post', 'strike', 'heal', 'goOps'].includes(step.act)) step.label = '';
@@ -156,7 +156,7 @@ function summary(r) {
   const joined = r.recruits.map(id => G.crewById(S, id)).filter(Boolean), open = G.canOpen(S);
   return `<div class="verdict ${r.won ? 'won' : 'lost'}"><h2>${raid ? r.won ? 'Attack repelled' : 'The attack got through' : r.won ? 'Operation complete' : 'Operation failed'}</h2><p>${r.name}${raid ? '' : `, ${story ? 'story' : 'side'} operation`}</p>${got.length ? `<p class="gains">${got.join('<br>')}</p>` : ''}</div>
     <p>${raid ? r.won ? 'Your base is safe, and everyone at work has learned from it.' : `The platform is out of action for ${G.RULES.raidOut} days. Its crew keep their beds, but it produces nothing until it is repaired. On the board, yellow bridges are the ones you had left.` : r.won ? story ? S.won ? 'The last blockade is broken. You have won the campaign.' : r.finale ? 'That was the last operation of this chapter. The waters ahead are open to you.' : 'That moves the campaign forward. The next story operation needs more side wins first.' : 'This job is finished. A new set of side operations is ready.'
-      : `No reward this time.${story ? ' You can try this story operation again, with a new puzzle.' : ' New side operations have arrived.'}${S.mission ? ' On the board, a red cross marks the wrong bridge and yellow bridges are the ones you had left.' : ''}`}</p>
+      : `No reward this time.${story ? ' You can try this story operation again, with a new puzzle.' : ' New side operations have arrived.'}${S.mission ? ' On the board, red crosses mark any wrong bridges and yellow bridges are the ones you had left.' : ''}`}</p>
     ${r.hurt.length ? `<p><b>Wounded:</b> ${r.hurt.map(esc).join(', ')}. Back in ${r.heal} day${r.heal > 1 ? 's' : ''}.</p>` : ''}
     ${r.lost ? `<p>You had no bed for ${r.lost} recruit${r.lost > 1 ? 's' : ''}, so ${r.lost > 1 ? 'they' : 'that one'} paid for passage instead. It’s included in the funds above.</p>` : ''}
     ${joined.length ? `<h3>New recruits</h3><ul class="crew">${crewHead}${joined.map(c => crewRow(c, '<span></span>')).join('')}</ul>${postButton()}` : ''}
@@ -191,7 +191,7 @@ function whole() {
   return `<section class="whole"><h2>Whole base</h2>
     <div class="levels two"><div class="now"><span>Power now</span><b>${t.power}</b></div><div><span>Power with full crew</span><b>${topped ? '' : 'about '}${full.power}</b></div></div>
     <div class="plats">${G.DEPTS.map((d, i) => row(i, d.name, makes(i, t.out[i]))).join('')}${row(null, 'No department', 'Nothing')}</div>
-    <p class="muted"><b>Intel level ${lvl} of ${G.INTEL.length}.</b> ${up ? `${up.at - t.out[1]} more intel brings: ${up.does[0].toLowerCase() + up.does.slice(1)}.` : 'You have every level.'}</p>
+    <p class="muted"><b>Intel level ${lvl} of ${G.INTEL.length}.</b> ${up ? `${up.at - t.out[1]} more intel brings one more planned bridge, and: ${up.does[0].toLowerCase() + up.does.slice(1)}.` : 'You have every level.'}</p>
     <p class="muted">You also get ${G.RULES.baseFunds} funds a day. Wounds take ${t.heal} day${t.heal > 1 ? 's' : ''} to heal.</p></section>`;
 }
 
@@ -202,11 +202,12 @@ const box = (cls, label, value, more) => `<div class="${cls}"><span>${label}</sp
 const pays = { funds: ['💰', 'pay3', 'funds'], rp: ['🔬', 'pay2', 'research'], crew: ['👥', 'pay1', 'recruit'] };
 const some = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 function facts(o) {
-  const power = G.totals(S).power, need = Math.ceil(o.diff * G.RULES.minPower), n = G.spare(S, o);
-  // The power that would survive one more mistake.
-  const step = G.RULES.spareAt.find(r => power < o.diff * r), more = step ? `<br>${n + 1} at ${Math.ceil(o.diff * step)} power` : '';
-  const hard = power < need ? ['no', '⛔', 'Too hard', `needs ${need} power`] : n > 1 ? ['easy', '🟢', 'Easy', `${n} mistakes allowed${more}`]
-    : n ? ['fair', '🟠', 'Medium', `1 mistake allowed${more}`] : ['hard', '🔴', 'Hard', `no mistakes allowed${more}`];
+  const power = G.totals(S).power, need = Math.ceil(o.diff * G.RULES.minPower), n = G.undos(S, o);
+  const at = G.RULES.undoAt, tier = at.filter(([r]) => power >= o.diff * r).length, step = at[tier];
+  // What the next step up in power would bring.
+  const more = step ? `<br>${step[1] + G.bonus(S, 'undos')} at ${Math.ceil(o.diff * step[0])} power` : '';
+  const hard = power < need ? ['no', '⛔', 'Too hard', `needs ${need} power`] 
+    : [...[['hard', '🔴', 'Hard'], ['fair', '🟠', 'Medium'], ['easy', '🟢', 'Easy']][Math.max(0, tier - 1)], `${some(n, 'undo')}${more}`];
   const [face, cls, unit] = pays[o.kind] || pays.funds;
   return `<div class="facts">${box('', '🧩 Size', o.n, o.fog ? 'platforms, some hidden' : 'platforms')}${box(hard[0], `${hard[1]} Difficulty`, hard[2], hard[3])}${
     box(cls, `${face} Reward`, o.kind === 'story' ? o.cash : o.reward, o.kind === 'story' ? `funds, and ${some(o.reward, 'recruit')}` : o.kind === 'crew' && o.reward > 1 ? 'recruits' : unit)}</div>`;
@@ -219,7 +220,7 @@ function raidFacts(o) {
 // Every Intel level, and which ones the whole base has reached.
 function ladder() {
   const out = G.totals(S).out[1], lvl = G.intelLevel(out);
-  return `<h3>Intel level ${lvl} of ${G.INTEL.length}</h3><p>All your Intel platforms together make ${out} intel.</p>
+  return `<h3>Intel level ${lvl} of ${G.INTEL.length}</h3><p>All your Intel platforms together make ${out} intel. In an operation you can plan ${G.RULES.planBase} bridges at once, plus 1 for each level, so ${G.planLimit(S)} now. Each level also adds:</p>
     <ul class="ladder">${G.INTEL.map((l, i) => `<li class="${i < lvl ? 'on' : i === lvl ? 'next' : ''}"><b>${l.at}</b><span>${l.does}</span><i>${i < lvl ? 'Active' : i === lvl ? `${l.at - out} to go` : ''}</i></li>`).join('')}</ul>`;
 }
 
@@ -257,7 +258,7 @@ const PANELS = {
     const full = G.beds(S) + G.barracks(S) - S.crew.length;
     if (G.raidDue(S)) { const o = G.raidOp(S); return `<h2>Under attack</h2><p><b>${o.name}.</b> You can’t launch anything else until you have dealt with this.</p>${raidFacts(o)}<p class="muted">You can still move crew first.</p><div class="acts"><button class="go" data-k="defend" data-do="defend">Defend</button></div>${postButton()}`; }
     const warn = G.raidSeen(S) ? `<div class="alarm"><h3>Attack expected ${soon()}</h3><p>The target is ${S.sectors[S.raid.k].plats[S.raid.i].dept === null ? 'an empty platform' : G.DEPTS[S.sectors[S.raid.k].plats[S.raid.i].dept].name} at ${G.SECTORS[S.raid.k].name}. ${G.totals(S).power < G.raidOp(S).diff ? `More power gives you more spare moves, up to ${Math.ceil(G.raidOp(S).diff * G.RULES.raidSteps.at(-1))}.` : 'Your power is good for the defence.'}</p></div>` : '';
-    return `<h2>Campaign</h2>${warn}${stepList()}<p class="muted">Your power is ${G.totals(S).power}. ${full > 0 ? `You have room for ${full} more crew.` : 'You have no room for recruits.'}</p>
+    return `<h2>Campaign</h2>${warn}${stepList()}<p class="muted">Your power is ${G.totals(S).power}, and you can plan ${G.planLimit(S)} bridges at once. ${full > 0 ? `You have room for ${full} more crew.` : 'You have no room for recruits.'}</p>
       ${postButton()}${r ? `<div class="acts"><button class="go" data-k="strike" data-do="strike">Move ${r.moves.length} crew to Strike</button></div><p class="muted">Strike has empty beds. This raises your power from ${G.totals(S).power} to ${r.power}, ${r.enough ? 'enough to launch' : `but you will still need ${r.need} for`} “${r.op.name}”.</p>` : ''}
       ${heal ? `<div class="acts"><button class="${G.canLaunchAny(S) ? '' : 'go'}" data-k="heal" data-do="heal">Rest ${heal} day${heal > 1 ? 's' : ''} until Strike recovers</button></div>` : ''}
       ${st ? `<h2 class="band">Story operation ${st.i + 1} of ${st.of}</h2>${st.locked ? `<div class="lock"><b>Win ${wins(st.locked)} to unlock this</b>${meter(S.side, G.storyNeed(S))}</div>` : ''}<ul class="list">${row(st, 'story')}</ul>` : ''}
@@ -309,9 +310,9 @@ const raidBrief = m => `<h2>${m.op.name}</h2><p><b>Reach the red platform before
   <p class="muted">The shortest route takes ${m.route} moves. There is no time limit, and you can close the game and come back.</p>`;
 
 const briefing = m => m.raid ? raidBrief(m) : `<h2>${m.op.name}</h2>${m.op.text ? `<p>${m.op.text}</p>` : ''}
-  <p><b>${left(m)[0].toUpperCase() + left(m).slice(1)}</b> Built bridges are final.</p>
-  <ul><li>Tap gaps, or drag between platforms, to plan bridges in yellow. Plan as many as you like, anywhere on the board.</li><li>Go again for two bridges, then for a cross that notes “no bridge here”, then to clear it.</li><li>Press Build to commit the whole plan. Each gap with too many bridges counts as a mistake.</li>${m.p.fog?.length ? '<li>Fog hides the number on some platforms, marked “?”. Each still has a number of its own, and the rest of the board is enough to work out every bridge.</li>' : ''}</ul>
-  <p class="muted">Each mistake in a successful operation wounds one of the Strike crew. You can close the game and come back to this.</p>`;
+  <p><b>One wrong bridge fails the operation.</b> Built bridges are final.</p>
+  <ul><li>Tap gaps, or drag between platforms, to plan bridges in yellow, anywhere on the board. Your Intel level lets you plan ${m.cap} at once, so build some to make room for more.</li><li>Go again for two bridges, then for a cross that notes “no bridge here”, then to clear it.</li><li>Taking away a planned bridge uses an undo. Your power decides how many you get. Changing the gap you have just tapped is free until you touch another one, and so are crosses.</li><li>Press Build to commit the whole plan.</li>${m.p.fog?.length ? '<li>Fog hides the number on some platforms, marked “?”. Each still has a number of its own, and the rest of the board is enough to work out every bridge.</li>' : ''}</ul>
+  <p class="muted">Giving up counts as a failure. You can close the game and come back to this.</p>`;
 
 function render() {
   const key = document.activeElement?.dataset?.k, tops = [...document.querySelectorAll('.scrolls')].map(q => [q.dataset.s, q.scrollTop]);
@@ -340,7 +341,7 @@ function render() {
   const beside = m || (tab === 'base' && s && !s.solved);
   $('note').textContent = beside || r ? '' : msg;
   const say = msg && beside ? `<p role="status">${esc(msg)}</p>` : '';
-  $('tools').innerHTML = r ? '' : m ? `${say}<button class="go" data-k="build" data-do="build" ${n ? '' : 'disabled'}>${n ? `Build ${n} bridge${n > 1 ? 's' : ''}` : 'Plan some bridges'}</button><button data-k="undo" data-do="undo" ${undo.length ? '' : 'disabled'}>Undo</button><button data-k="clear" data-do="clear" ${n ? '' : 'disabled'}>Clear plan</button>${confirmQuit ? '<button data-k="quit2" data-do="quit2">Yes, fail it</button><button data-k="stay" data-do="stay">Keep going</button>' : '<button data-k="quit" data-do="quit">Abandon</button>'}`
+  $('tools').innerHTML = r ? '' : m ? `${m.raid ? '' : `<div class="stock"><span class="${n >= m.cap ? 'out' : ''}"><b>${n} of ${m.cap}</b> planned</span><span class="${m.undos ? '' : 'out'}"><b>${m.undos}</b> undo${m.undos === 1 ? '' : 's'} left</span></div>`}${say}<button class="go" data-k="build" data-do="build" ${n ? '' : 'disabled'}>${n ? `Build ${n} bridge${n > 1 ? 's' : ''}` : 'Plan some bridges'}</button><button data-k="undo" data-do="undo" ${undo.length ? '' : 'disabled'}>Undo</button>${m.raid ? `<button data-k="clear" data-do="clear" ${n ? '' : 'disabled'}>Clear plan</button>` : ''}${confirmQuit ? '<button data-k="quit2" data-do="quit2">Yes, give up</button><button data-k="stay" data-do="stay">Keep going</button>' : '<button data-k="quit" data-do="quit">Give up</button>'}`
     : !s || s.solved ? say
     : `${say}<button data-k="undo" data-do="undo" ${undo.length ? '' : 'disabled'}>Undo</button><button data-k="clear" data-do="clear" ${s.vals.some(v => v) ? '' : 'disabled'}>Clear</button>`;
   $('card').innerHTML = !m && !r && s?.solved ? platCard() : '';
@@ -400,8 +401,9 @@ function settle() {
 const keepPlan = () => ({ plan: { ...S.mission.plan }, order: [...S.mission.order || []], no: [...S.mission.no] });
 function cycle(e) {
   if (!S.mission) return setBridge(e, (S.sectors[view].vals[e] + 1) % 3);
-  const was = keepPlan();
-  if (G.plan(S, e)) { undo.push(was); msg = ''; } else msg = S.mission.raid ? 'You can’t build there.' : 'Another bridge is in the way.';
+  const m = S.mission, was = m.raid ? keepPlan() : G.planStep(m, e), done = G.plan(S, e);
+  if (done) undo.push(was);
+  msg = !m.raid && m.why ? WHY[m.why](m) : done ? '' : m.raid ? 'You can’t build there.' : 'Another bridge is in the way.';
   update();
 }
 
@@ -421,7 +423,12 @@ const ACT = {
     ACT.goSector(S.sectors.length - 1);
   },
   undo: () => {
-    if (S.mission) { Object.assign(S.mission, undo.pop()); msg = ''; return; }
+    const m = S.mission;
+    if (m && !m.raid) {
+      if (undo.length && G.takeBack(S, undo.at(-1))) { undo.pop(); msg = ''; } else msg = m.why ? WHY[m.why](m) : '';
+      return;
+    }
+    if (m) { Object.assign(m, undo.pop()); msg = ''; return; }
     if (undo.length) { S.sectors[view].vals = undo.pop(); msg = ''; }
   },
   clear: () => {
@@ -434,7 +441,7 @@ const ACT = {
     const n = G.build(S)?.misses;
     undo = [];
     if (S.mission.over) { msg = ''; scrollTo(0, 0); return; }
-    msg = n && S.mission.raid ? 'That bridge was wrong. It collapsed, and the enemy moved closer.' : n ? `${n === 1 ? 'One gap was wrong and its planned bridges' : `${n} gaps were wrong and their planned bridges`} fell into the sea. The rest are built. Now ${left(S.mission)}` : '';
+    msg = S.mission.raid ? n ? 'That bridge was wrong. It collapsed, and the enemy moved closer.' : '' : 'Every bridge you built is right.';
   },
   quit: () => { confirmQuit = true; },
   stay: () => { confirmQuit = false; },
