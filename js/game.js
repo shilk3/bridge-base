@@ -119,6 +119,24 @@ export const gridFor = n => {
 export const puzzleOf = (n, seed) => generate(...gridFor(n), n, seed, RULES.choices);
 
 // Bring a save from an older version up to date.
+// A save as text that can be copied to another browser or icon, and back. readSave returns null for anything else.
+export const saveCode = S => {
+  let raw = '';
+  for (const b of new TextEncoder().encode(JSON.stringify(S))) raw += String.fromCharCode(b);
+  return `BB1:${btoa(raw)}`;
+};
+export function readSave(code) {
+  try {
+    const raw = atob(code.replace(/\s+/g, '').replace(/^BB1:/, ''));
+    const S = JSON.parse(new TextDecoder().decode(Uint8Array.from(raw, c => c.charCodeAt(0))));
+    // Text from a save is drawn as HTML, and the game's own never has these characters.
+    const clean = v => typeof v === 'string' ? !/[<>"&]/.test(v) : !v || typeof v !== 'object' || Object.entries(v).every(q => q.every(clean));
+    if (S.v !== 1 || !S.sectors.length || !S.crew.length || !S.ops || !clean(S)) return null;
+    migrate(S); totals(S); steps(S);
+    return S;
+  } catch { return null; }
+}
+
 export function migrate(S) {
   delete S.hints;
   S.tech = S.tech.map(t => t === 'sonar' ? 'spotter' : t);

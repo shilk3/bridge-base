@@ -360,3 +360,12 @@ test('the whole-base estimate matches the real totals once every bed is full', (
   S.crew[0].hurt = 2;
   assert.deepEqual(G.baseWhenFull(S), { out, power }, 'wounds do not lower the estimate');
 });
+
+test('a save code restores the same game and rejects anything else', () => {
+  const S = G.newGame(3), s = S.sectors[0];
+  s.vals = [...s.p.sol]; G.checkSector(S, 0); G.setDept(S, 0, 0, 0); G.fill(S, 0, 0); G.rollOps(S);
+  const code = G.saveCode(S), back = G.readSave(` ${code.slice(0, 50)}\n${code.slice(50)} `);
+  assert.deepEqual(JSON.parse(JSON.stringify(back)), JSON.parse(JSON.stringify(G.migrate(structuredClone(S)))));
+  const bad = structuredClone(S); bad.ops[0].name = '<img src=x onerror=alert(1)>';
+  for (const q of ['', 'hello', code.slice(0, -40), G.saveCode({ v: 1 }), G.saveCode({ ...S, v: 2 }), G.saveCode(bad)]) assert.equal(G.readSave(q), null);
+});

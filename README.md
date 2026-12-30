@@ -20,6 +20,10 @@ There is no build step and nothing to install.
     npm test           # rules and puzzle tests
     npm run balance    # a bot plays 40 campaigns and prints the pacing
 
+## On an iPhone Home Screen
+
+The status bar style is `black` so that iOS draws no fade over the top of the page. iOS reads it only when the icon is added, so an older icon keeps the fade until it is added again. Copy the save first (Menu, Move your save), because deleting an icon deletes its save.
+
 ## Files
 
 - `js/puzzle.js`: puzzle generator and solver

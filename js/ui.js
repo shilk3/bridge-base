@@ -10,6 +10,7 @@ const C = 100, mid = v => v * C + C / 2;
 
 let S, view = 0, tab = 'ops', sel = null, manual = false, msg = '', undo = [], confirmNew = false, confirmQuit = false, jump = '';
 let show = 'all', sortBy = null, picked = new Set(); // the Crew screen: who is listed, in what order, and who is selected
+let moving = false, moveNote = '', codeShown = '', incoming = null; // moving a save, in the menu
 
 const current = () => S.mission || S.sectors[view];
 
@@ -318,6 +319,12 @@ function render() {
 const menu = () => `<div class="split"><h2>Menu</h2><button data-k="unmenu" data-do="unmenu">Close</button></div>
   <a class="button" href="handbook.html">Handbook</a>
   ${confirmNew ? '<p><b>Start again from day 1?</b> This erases your base, crew and progress for good.</p><div class="acts"><button class="go" data-k="new2" data-do="new2">Erase and start again</button><button data-k="keep" data-do="keep">Keep playing</button></div>' : '<button data-k="new" data-do="new">New game</button>'}
+  ${moving ? `<h3>Move your save</h3>${moveNote ? `<p role="status"><b>${moveNote}</b></p>` : ''}
+    ${incoming ? `<p>That save is on day ${+incoming.day} with ${incoming.crew.length} crew. Loading it replaces the game here, which is on day ${S.day} with ${S.crew.length} crew.</p><div class="acts"><button class="go" data-k="useSave" data-do="useSave">Load it</button><button data-k="dropSave" data-do="dropSave">Cancel</button></div>`
+    : `<p>Copy the code here, then open the game in the other place and load it there.</p><button data-k="copySave" data-do="copySave">Copy save code</button>
+    ${codeShown ? `<textarea readonly rows="3" aria-label="Your save code">${codeShown}</textarea>` : ''}
+    <label for="code">Paste a save code</label><textarea id="code" rows="3" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea><button data-k="readSave" data-do="readSave">Check this code</button>`}`
+    : '<button data-k="move" data-do="move">Move your save</button>'}
   <p class="muted">Your game saves after every move, in this browser only.</p>`;
 const update = () => {
   save(); render();
@@ -363,6 +370,12 @@ function cycle(e) {
   update();
 }
 
+// Back to the first screen, after the whole game has been replaced.
+function fresh() {
+  view = 0; sel = null; tab = 'ops'; undo = []; msg = ''; confirmQuit = false; show = 'all'; sortBy = null; picked.clear(); incoming = null;
+  document.body.style.minHeight = '';
+  ACT.unmenu(); scrollTo(0, 0);
+}
 const ACT = {
   sector: v => { view = +v; sel = null; undo = []; msg = ''; },
   tab: v => { document.body.style.minHeight = ''; tab = v; picked.clear(); msg = ''; if (phone.matches) scrollTo(0, 0); },
@@ -422,7 +435,16 @@ const ACT = {
     msg = msg.trim();
     picked.clear();
   },
-  menu: () => { confirmNew = false; $('menubox').showModal(); },
+  move: () => { moving = true; moveNote = ''; },
+  copySave: () => {
+    const code = G.saveCode(S), tell = (text, shown = '') => { moveNote = text; codeShown = shown; render(); };
+    const failed = () => tell('Your browser blocked copying. Select the code below and copy it yourself.', code);
+    try { navigator.clipboard.writeText(code).then(() => tell('Save code copied.'), failed); } catch { failed(); }
+  },
+  readSave: () => { incoming = G.readSave($('code').value); moveNote = incoming ? '' : 'That isn’t a complete save code. Copy it again and paste all of it.'; codeShown = ''; },
+  dropSave: () => { incoming = null; },
+  useSave: () => { S = incoming; fresh(); view = Math.min(S.sectors.length - 1, G.SECTORS.length - 1); msg = 'Your save is loaded.'; },
+  menu: () => { moving = false; incoming = null; codeShown = ''; confirmNew = false; $('menubox').showModal(); },
   unmenu: () => { confirmNew = false; $('menubox').close(); },
   shut: () => { sel = null; },
   manual: () => { manual = !manual; },
@@ -436,7 +458,7 @@ const ACT = {
   tech: v => G.research(S, v),
   new: () => { confirmNew = true; },
   keep: () => { confirmNew = false; },
-  new2: () => { S = G.newGame(); view = 0; sel = null; tab = 'ops'; undo = []; msg = ''; confirmQuit = false; show = 'all'; sortBy = null; picked.clear(); ACT.unmenu(); scrollTo(0, 0); },
+  new2: () => { S = G.newGame(); fresh(); },
 };
 
 document.addEventListener('click', ev => {
@@ -493,6 +515,8 @@ function start(kept) {
   tab = PANELS[kept?.tab] ? kept.tab : 'ops';
   render();
 }
+// The header stays pinned, so scrolling to something has to stop below it.
+new ResizeObserver(([q]) => document.documentElement.style.setProperty('--head', `${q.target.offsetHeight}px`)).observe(document.querySelector('header'));
 const hot = window.claude?.hot;
 hot?.snapshot?.(() => ({ S, view, tab }));
 if (hot?.ready) hot.ready(start); else start(hot?.data);
