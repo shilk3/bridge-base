@@ -6,11 +6,11 @@ A browser game that mixes the logic puzzle Bridges (Hashiwokakero) with the sea-
 
 1. **Build.** Each sector is a Bridges puzzle. Give every platform as many bridges as its number, with at most two between a pair, no crossings, and everything joined together.
 2. **Staff.** The solved puzzle becomes your base. A platform's number is how many crew it holds, and each bridge between two platforms of the same department boosts both.
-3. **Launch.** Every operation is another, harder puzzle where wrong bridges fail the mission. Operations bring in recruits, funds and research. Side operations unlock story operations, and ten of those open the next sector.
+3. **Launch.** Every operation is another, harder puzzle where wrong bridges fail the mission. Operations bring in recruits, funds and research. Side operations unlock story operations, and winning all of a sector’s story operations opens the next one.
 
 4. **Defend.** Attacks arrive every few days. Build a route from one platform to another before the enemy, who moves each time you do.
 
-There are seven sectors, 70 story operations and about 470 puzzles in a full campaign. Every new campaign generates new puzzles, each with one solution that can be reached without guessing.
+There are seven sectors, about 70 story operations and about 470 puzzles in a full campaign. Every new campaign generates new puzzles, each with one solution that can be reached without guessing.
 
 ## Running it
 
@@ -31,6 +31,6 @@ Each icon keeps its own save, and deleting an icon deletes it. Move a save with 
 - `js/puzzle.js`: puzzle generator and solver
 - `js/game.js`: campaign rules, with all the tunable numbers near the top
 - `handbook.html`: every mechanic explained, reading its numbers from `js/game.js`
-- `js/story.js`: the 70 story operations and the names of side operations
+- `js/story.js`: the story operations and the names of side operations
 - `js/art.js`: department icons and platform shapes
 - `js/ui.js`, `style.css`, `index.html`: drawing and input

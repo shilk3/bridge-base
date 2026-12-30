@@ -1,5 +1,5 @@
 // Bridges (Hashiwokakero) puzzles: generation, deduction and checking. No DOM.
-// Puzzle: { w, h, isl: [[x, y, n]], edges: [[a, b]], sol: [0|1|2] }
+// Puzzle: { w, h, isl: [[x, y, n]], edges: [[a, b]], sol: [0|1|2], fog?: [platforms whose number is hidden] }
 
 export function rng(seed) {
   let a = seed >>> 0;
@@ -61,6 +61,10 @@ export const connected = (p, vals) => reach(p, vals, 0).size === p.isl.length;
 export const count = (p, vals, i) => links(p).at[i].reduce((s, e) => s + vals[e], 0);
 export const blocked = (p, vals, e) => links(p).cross[e].some(f => vals[f] > 0);
 
+export const hidden = (p, i) => !!p.fog?.includes(i);
+// The most bridges a platform can take, as far as the player can tell.
+export const limit = (p, i) => hidden(p, i) ? 2 * links(p).at[i].length : p.isl[i][2];
+
 export function status(p, vals) {
   const counts = p.isl.every((q, i) => count(p, vals, i) === q[2]);
   const crossing = p.edges.some((_, e) => vals[e] > 0 && blocked(p, vals, e));
@@ -78,6 +82,7 @@ function propagate(p, lo, hi) {
       if (lo[e] > hi[e]) return false;
     }
     for (let i = 0; i < p.isl.length; i++) {
+      if (hidden(p, i)) continue; // an unknown number rules nothing out
       const n = p.isl[i][2];
       let min = 0, max = 0;
       for (const e of at[i]) { min += lo[e]; max += hi[e]; }
@@ -147,6 +152,25 @@ function attempt(w, h, n, rand) {
   // Close a few loops so the base is a web, not a tree.
   p.edges.forEach((_, e) => { if (!p.sol[e] && !blocked(p, p.sol, e) && rand() < 0.4) p.sol[e] = strength(); });
   p.isl.forEach((q, i) => { q[2] = count(p, p.sol, i); });
+  return p;
+}
+
+// Hide up to want numbers, keeping only those the rest of the board still pins down.
+// The order matters, so try several and keep the one that hides the most.
+export function addFog(p, want, seed, tries = 8) {
+  const rand = rng(seed);
+  let best = [];
+  for (; tries > 0 && best.length < want; tries--) {
+    const order = p.isl.map((_, i) => [rand(), i]).sort((a, b) => a[0] - b[0]);
+    p.fog = [];
+    for (const [, i] of order) {
+      if (p.fog.length >= want) break;
+      p.fog.push(i);
+      if (!deduce(p)) p.fog.pop();
+    }
+    if (p.fog.length > best.length) best = p.fog;
+  }
+  p.fog = best;
   return p;
 }
 

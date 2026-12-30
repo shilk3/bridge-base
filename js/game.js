@@ -1,5 +1,5 @@
 // Campaign rules: crew, departments, operations, research. No DOM.
-import { blocked, count, generate, links, reach, status } from './puzzle.js';
+import { addFog, blocked, count, generate, limit, links, reach, status } from './puzzle.js';
 import { CHAPTERS, SIDE } from './story.js';
 
 export const DEPTS = [
@@ -15,8 +15,11 @@ export const RULES = {
   link: 0.15, barracks: 8,
   // Points of experience to go from E to D, D to C and so on up to S.
   grow: [0, 8, 16, 28, 45, 70],
-  // Side operations to win before each story operation, by sector. A simulated win counts for simWin.
-  sideNeed: [3, 3, 4, 5, 5, 5, 6], simWin: 0.5,
+  // Story operations in a sector, and side wins needed before each one (by sector). Each is rolled within its spread.
+  storyOps: 10, storySpread: 2, sideNeed: [3, 3, 4, 5, 5, 5, 6], sideSpread: 2,
+  simWin: 0.5, // what a simulated win counts for
+  // Fog jobs: the first sector they appear in, how often, the share of numbers hidden, and what they pay.
+  fogFrom: 2, fogChance: 0.35, fogHide: [0.2, 0.4], fogLeast: 3, fogPay: 1.3,
   baseFunds: 40, fundsPer: 2, scoutPer: 60, maxScouts: 3, healDays: 4, healPer: 30,
   evenOdds: 0.7, slope: 0.8, minOdds: 0.05, maxOdds: 0.97, hurtOnWin: 0.2,
   minPower: 0.75, easiest: 0.2, spareAt: [1, 1.5], simShare: 0.5, choices: 80,
@@ -44,12 +47,8 @@ export const SECTORS = [
   { name: 'Storm Shelf', n: 23, cost: 54000, diff: [680, 750] },
   { name: 'Far Light', n: 28, cost: 73000, diff: [960, 1130] },
 ];
-export const PER = CHAPTERS[0].ops.length; // story operations in each sector
 export const plotOf = k => CHAPTERS[k].plot;
-export const STORY = CHAPTERS.flatMap(({ ops }, k) => ops.map(([name, text], i) => {
-  const [a, b] = SECTORS[k].diff;
-  return { name, text, k, i, finale: i === PER - 1, diff: Math.round(a + (b - a) * i / (PER - 1)) };
-}));
+export { CHAPTERS };
 export { SIDE };
 
 // Each upgrade adds its fx to the running totals that bonus() reads.
@@ -116,8 +115,20 @@ export function recruit(S) {
   return { id: S.nextId++, name: newName(S.crew.map(c => c.name)), apt, hurt: 0, xp: 0 };
 }
 
+const around = (n, spread) => Math.max(1, n - spread + Math.floor(Math.random() * (2 * spread + 1)));
+
+// Choose a sector's story operations: { ops: places in the chapter, need: side wins before each }.
+// done holds the ones already won, which stay as they are.
+export function rollChapter(k, done = []) {
+  const last = CHAPTERS[k].ops.length - 1, size = Math.max(done.length + 1, around(RULES.storyOps, RULES.storySpread));
+  const rest = CHAPTERS[k].ops.map((_, i) => i).filter(i => i < last && !done.includes(i));
+  while (rest.length > size - 1 - done.length) rest.splice(Math.floor(Math.random() * rest.length), 1);
+  const ops = [...done, ...rest, last];
+  return { ops, need: ops.map(() => around(RULES.sideNeed[k], RULES.sideSpread)) };
+}
+
 export function newGame(seed = Math.floor(Math.random() * 1e9)) {
-  const S = { v: 2, seed, day: 1, funds: RULES.startFunds, rp: 0, story: 0, side: 0, recent: [], won: false, sectors: [], crew: [], tech: [], ops: [], mission: null, report: null, raid: null, log: [], nextId: 1 };
+  const S = { v: 2, seed, day: 1, funds: RULES.startFunds, rp: 0, story: 0, side: 0, chapters: SECTORS.map((_, k) => rollChapter(k)), recent: [], won: false, sectors: [], crew: [], tech: [], ops: [], mission: null, report: null, raid: null, log: [], nextId: 1 };
   for (let i = 0; i < RULES.startCrew; i++) S.crew.push(recruit(S));
   // Guarantee a playable opening: two people who can fight.
   S.crew[0].apt[0] = 4; S.crew[1].apt[0] = 3;
@@ -131,7 +142,16 @@ export const gridFor = n => {
   const w = Math.min(10, Math.ceil(Math.sqrt(n * 3.8) * 0.93));
   return [w, Math.ceil(n * 3.8 / w)];
 };
-export const puzzleOf = (n, seed) => generate(...gridFor(n), n, seed, RULES.choices);
+export const puzzleOf = (n, seed, fog = 0) => {
+  if (!fog) return generate(...gridFor(n), n, seed, RULES.choices);
+  // Some boards need nearly every number, so deal again until there is real fog.
+  let best = null;
+  for (let t = 0; t < 4 && !(best?.fog.length >= RULES.fogLeast); t++) {
+    const p = addFog(puzzleOf(n, seed + t * 104729), Math.max(RULES.fogLeast, Math.round(n * fog)), seed);
+    if (!best || p.fog.length > best.fog.length) best = p;
+  }
+  return best;
+};
 
 // A save as text that can be copied to another browser or icon, and back. readSave returns null for anything else.
 export const saveCode = S => {
@@ -146,16 +166,25 @@ export function readSave(code) {
     // Text from a save is drawn as HTML, and the game's own never has these characters.
     const clean = v => typeof v === 'string' ? !/[<>"&]/.test(v) : !v || typeof v !== 'object' || Object.entries(v).every(q => q.every(clean));
     if (S.v !== 2 || !S.sectors.length || !S.crew.length || !S.ops || !clean(S)) return null;
-    totals(S); steps(S);
+    migrate(S); totals(S); steps(S);
     return S;
   } catch { return null; }
+}
+
+// Campaigns begun when every sector had the same ten operations: keep what is won, and roll the rest.
+export function migrate(S) {
+  if (S.chapters) return S;
+  const old = [0, 1, 2, 3, 5, 6, 7, 9, 10, 11], k = Math.floor(S.story / 10), won = S.story % 10;
+  S.chapters = SECTORS.map((_, q) => q < k ? { ops: old, need: old.map(() => RULES.sideNeed[q]) } : rollChapter(q, q === k ? old.slice(0, won) : []));
+  if (S.chapters[k]) S.chapters[k].need[won] = RULES.sideNeed[k];
+  return S;
 }
 
 export function canOpen(S) {
   const k = S.sectors.length, c = SECTORS[k];
   if (!c) return { ok: false, why: 'Every sector is built.' };
   if (k && !S.sectors[k - 1].solved) return { ok: false, why: `Finish ${SECTORS[k - 1].name} first.` };
-  if (S.story < k * PER) return { ok: false, why: `Win all ${PER} story operations at ${SECTORS[k - 1].name} to open these waters.` };
+  if (S.story < before(S, k)) return { ok: false, why: `Win all ${S.chapters[k - 1].ops.length} story operations at ${SECTORS[k - 1].name} to open these waters.` };
   if (S.funds < c.cost) return { ok: false, why: `You need ${c.cost - S.funds} more funds.` };
   return { ok: true };
 }
@@ -178,7 +207,14 @@ export function checkSector(S, k) {
 
 export const has = (S, id) => S.tech.includes(id);
 export const bonus = (S, key) => TECH.reduce((n, t) => t.fx[key] && has(S, t.id) ? n + t.fx[key] : n, 0);
-export const tier = S => S.story / PER;
+// Story operations in the sectors before k, and the one the campaign has reached: { k, i, of }.
+export const before = (S, k) => S.chapters.slice(0, k).reduce((n, c) => n + c.ops.length, 0);
+export function stage(S) {
+  let k = 0, i = S.story;
+  while (k < SECTORS.length && i >= S.chapters[k].ops.length) i -= S.chapters[k++].ops.length;
+  return { k, i, of: S.chapters[k]?.ops.length };
+}
+export const tier = S => { const { k, i, of } = stage(S); return of ? k + i / of : k; };
 export const crewById = (S, id) => S.crew.find(c => c.id === id);
 export const platforms = S => S.sectors.flatMap((s, k) => s.solved ? s.plats.map((pl, i) => ({ k, i, s, pl, cap: s.p.isl[i][2] })) : []);
 export const beds = S => platforms(S).reduce((a, q) => a + q.cap, 0);
@@ -338,10 +374,10 @@ export function postIdle(S) {
 
 // The three steps that lead from the newest sector to the next one.
 export function steps(S) {
-  const k = S.sectors.length - 1, next = SECTORS[k + 1], won = clamp(S.story - k * PER, 0, PER);
+  const k = S.sectors.length - 1, next = SECTORS[k + 1], of = S.chapters[k].ops.length, won = clamp(S.story - before(S, k), 0, of);
   const list = [
     { text: `Solve the ${SECTORS[k].name} puzzle`, done: S.sectors[k].solved },
-    { text: `Win ${PER} story operations (${won} so far)`, done: won === PER },
+    { text: `Win ${of} story operations (${won} so far)`, done: won === of },
   ];
   if (next) list.push({ text: `Open ${next.name} for ${next.cost} funds (you have ${S.funds})`, done: false });
   return list;
@@ -365,7 +401,13 @@ export function autoStaff(S) {
 export const sideSize = (t, f) => Math.round(8 + t * 1.7 + f * 6);
 export const storySize = (t, finale) => Math.round(14 + t * 1.8 + (finale ? 2 : 0));
 
-const now = S => STORY[Math.min(S.story, STORY.length - 1)];
+// The story operation the campaign has reached, or the last one once it is won.
+function now(S) {
+  let { k, i, of } = stage(S);
+  if (!of) { k--; of = S.chapters[k].ops.length; i = of - 1; }
+  const [name, text] = CHAPTERS[k].ops[S.chapters[k].ops[i]], [a, b] = SECTORS[k].diff;
+  return { name, text, k, i, of, finale: i === of - 1, diff: Math.round(a + (b - a) * i / (of - 1)) };
+}
 export function rollOps(S) {
   const base = now(S).diff, kinds = Object.keys(SIDE), n = tier(S);
   for (let k = totals(S).scouts; k > 0; k--) kinds.push(pick(['funds', 'crew', 'rp']));
@@ -374,7 +416,9 @@ export function rollOps(S) {
     const f = RULES.sideMin + Math.random() * (RULES.sideMax - RULES.sideMin);
     const name = pick(SIDE[kind].filter(q => !used.includes(q)));
     used.push(name);
-    return { kind, name, diff: Math.round(base * f), reward: sideReward(kind, n, f), n: sideSize(n, f) };
+    const fog = S.sectors.length >= RULES.fogFrom && Math.random() < RULES.fogChance, [lo, hi] = RULES.fogHide;
+    const reward = sideReward(kind, n, f), more = kind === 'crew' ? reward + 1 : Math.round(reward * RULES.fogPay);
+    return { kind, name, diff: Math.round(base * f), reward: fog ? more : reward, n: sideSize(n, f), fog: fog ? lo + (hi - lo) * Math.random() : 0 };
   });
   S.recent = used.slice(-24);
   // Never leave a working base with nothing it can launch: ease the recruiting job if need be.
@@ -383,10 +427,10 @@ export function rollOps(S) {
 }
 
 // The next story operation, once its sector is built. locked is how many side wins it still needs.
-export const storyNeed = S => RULES.sideNeed[now(S).k];
+export const storyNeed = S => { const { k, i } = now(S); return S.chapters[k].need[i]; };
 export function storyOp(S) {
   const o = now(S);
-  if (S.story >= STORY.length || !S.sectors[o.k]?.solved) return null;
+  if (!stage(S).of || !S.sectors[o.k]?.solved) return null;
   return { kind: 'story', ...o, ...storyReward(tier(S), o.finale), n: storySize(tier(S), o.finale), locked: Math.max(0, storyNeed(S) - S.side) };
 }
 
@@ -428,7 +472,7 @@ function train(S, points) {
 }
 
 // Settle an operation. share is the part of the reward paid; hurt is how many people a success wounded.
-export const passage = S => Math.round(RULES.passage * (1 + tier(S)) / 10) * 10;
+export const passage = t => Math.round(RULES.passage * (1 + t) / 10) * 10;
 export function finishOp(S, op, won, share = 1, hurtCount = 0) {
   const count = () => ({ Funds: S.funds, Research: S.rp, Crew: S.crew.length, Power: totals(S).power });
   const r = { won, name: op.name, kind: op.kind, finale: !!op.finale, day: S.day, before: count(), cash: 0, rp: 0, recruits: [], lost: 0, hurt: [], up: [] };
@@ -441,7 +485,7 @@ export function finishOp(S, op, won, share = 1, hurtCount = 0) {
     r.recruits = addCrew(S, want).map(c => c.id);
     r.lost = want - r.recruits.length;
     // People you have no room for pay for passage instead.
-    r.cash = part(op.kind === 'funds' ? op.reward : op.cash || 0) + r.lost * passage(S);
+    r.cash = part(op.kind === 'funds' ? op.reward : op.cash || 0) + r.lost * passage(tier(S));
     S.funds += r.cash;
     const got = r.recruits.length;
     if (r.cash) gains.push(`${r.cash} funds`);
@@ -449,7 +493,7 @@ export function finishOp(S, op, won, share = 1, hurtCount = 0) {
     if (got) gains.push(`${got} recruit${got > 1 ? 's' : ''}`);
     r.up = train(S, share);
     const hurt = r.hurt = wound(S, bonus(S, 'safe') && op.kind !== 'raid' && share === 1 ? 0 : hurtCount);
-    if (op.kind === 'story') { S.story++; S.side = 0; if (S.story === STORY.length) S.won = true; }
+    if (op.kind === 'story') { S.story++; S.side = 0; if (!stage(S).of) S.won = true; }
     else if (op.kind !== 'raid') S.side += share === 1 ? 1 : RULES.simWin;
     text = `${op.name}: success. You gained ${gains.join(' and ')}.${hurt.length ? ` Wounded: ${hurt.join(', ')}.` : ''}`;
   } else if (op.kind === 'raid') {
@@ -481,7 +525,7 @@ export function simulate(S, op) {
 // Launch an operation as a puzzle. plan maps gaps to bridges the player means to add; no holds their notes.
 export function startOp(S, op) {
   if (S.mission || raidDue(S) || !canLaunch(S, op)) return false;
-  const p = puzzleOf(op.n, Math.floor(Math.random() * 1e9));
+  const p = puzzleOf(op.n, Math.floor(Math.random() * 1e9), op.fog);
   S.mission = { op, p, vals: p.edges.map(() => 0), no: [], plan: {}, spare: spare(S, op), misses: 0, over: null };
   return true;
 }
@@ -498,7 +542,7 @@ export function plan(S, e) {
   const all = withPlan(m), now = m.plan[e] || 0;
   if (blocked(m.p, all, e)) return false;
   if (m.no.includes(e)) { m.no = m.no.filter(q => q !== e); return true; }
-  const room = Math.min(2 - all[e], ...m.p.edges[e].map(i => m.p.isl[i][2] - count(m.p, all, i)));
+  const room = Math.min(2 - all[e], ...m.p.edges[e].map(i => limit(m.p, i) - count(m.p, all, i)));
   if (room > 0) m.plan[e] = now + 1;
   else { delete m.plan[e]; m.no.push(e); }
   return true;

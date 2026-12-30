@@ -41,9 +41,9 @@ test('the next sector stays shut until every story operation is won and it is pa
   const S = built();
   S.funds = 9999;
   assert.equal(G.openSector(S), false);
-  S.story = G.PER - 1;
+  S.story = G.before(S, 1) - 1;
   assert.equal(G.openSector(S), false);
-  S.story = G.PER; S.funds = 0;
+  S.story = G.before(S, 1); S.funds = 0;
   assert.equal(G.openSector(S), false);
   S.funds = G.SECTORS[1].cost;
   assert.equal(G.openSector(S), true);
@@ -143,7 +143,8 @@ test('story operations unlock with side wins, and a full chapter unlocks the nex
   const S = built();
   G.setDept(S, 0, 0, 0); S.crew.forEach(c => { c.apt[0] = 6; }); G.assign(S, 0, 0, S.crew[0].id);
   const job = { kind: 'funds', name: 'Test', reward: 10, diff: 1 };
-  for (let i = 0; i < G.PER; i++) {
+  const size = G.before(S, 1);
+  for (let i = 0; i < size; i++) {
     const need = G.storyNeed(S);
     assert.equal(G.storyOp(S).locked, need);
     assert.equal(G.canLaunch(S, { ...G.storyOp(S), diff: 0.1 }), false);
@@ -154,7 +155,7 @@ test('story operations unlock with side wins, and a full chapter unlocks the nex
     S.crew[0].hurt = 0; // the failed job wounded the only fighter
     assert.ok(G.canLaunch(S, { ...G.storyOp(S), diff: 0.1 }));
     const r = G.finishOp(S, G.storyOp(S), true);
-    assert.equal(r.finale, i === G.PER - 1);
+    assert.equal(r.finale, i === size - 1);
   }
   assert.equal(G.storyOp(S), null);
   assert.deepEqual(G.steps(S).map(q => q.done), [true, true, false]);
@@ -165,7 +166,7 @@ test('a new sector brings settlers when its puzzle is solved', () => {
   const S = built(), n = S.crew.length, first = G.newGame(5);
   first.sectors[0].vals = [...first.sectors[0].p.sol];
   assert.equal(G.checkSector(first, 0).settlers, undefined, 'none for the first sector');
-  S.story = G.PER; S.funds = 1e6;
+  S.story = G.before(S, 1); S.funds = 1e6;
   G.openSector(S);
   const s = S.sectors[1];
   s.vals = [...s.p.sol];
@@ -188,7 +189,7 @@ test('recruits with no room pay for passage', () => {
   const S = built();
   while (S.crew.length < G.beds(S) + G.barracks(S) - 1) S.crew.push(G.recruit(S));
   const funds = S.funds, r = G.finishOp(S, { kind: 'crew', name: 'Test', reward: 3, diff: 1 }, true);
-  assert.deepEqual([r.recruits.length, r.lost, r.cash], [1, 2, 2 * G.passage(S)]);
+  assert.deepEqual([r.recruits.length, r.lost, r.cash], [1, 2, 2 * G.passage(0)]);
   assert.equal(S.funds, funds + r.cash + r.income);
 });
 test('every upgrade changes something', () => {
@@ -197,10 +198,58 @@ test('every upgrade changes something', () => {
   const was = G.output(S, S.sectors[0], 0); S.tech = ['nets', 'cranes'];
   assert.ok(Math.abs(G.output(S, S.sectors[0], 0) - was * 1.25) < 1e-9);
 });
-test('the story has a full chapter for every sector', () => {
-  assert.equal(G.STORY.length, G.SECTORS.length * G.PER);
-  assert.equal(new Set(G.STORY.map(o => o.name)).size, G.STORY.length);
-  G.STORY.forEach((o, i) => assert.ok(o.text && (!i || o.diff >= G.STORY[i - 1].diff), o.name));
+test('chapters and side wins vary within their spread, and always end with the finale', () => {
+  const sizes = new Set(), needs = new Set(), all = G.CHAPTERS.flatMap(c => c.ops);
+  assert.equal(new Set(all.map(o => o[0])).size, all.length);
+  assert.ok(all.every(o => o[1]));
+  for (let t = 0; t < 60; t++) G.newGame(5).chapters.forEach((c, k) => {
+    sizes.add(c.ops.length);
+    if (!k) c.need.forEach(n => needs.add(n));
+    assert.equal(c.ops.at(-1), G.CHAPTERS[k].ops.length - 1);
+    assert.ok(c.ops.every((o, i) => !i || o > c.ops[i - 1]));
+    c.need.forEach(n => assert.ok(n >= 1 && Math.abs(n - G.RULES.sideNeed[k]) <= 2));
+  });
+  assert.deepEqual([...sizes].sort((a, b) => a - b), [8, 9, 10, 11, 12]);
+  assert.deepEqual([...needs].sort(), [1, 2, 3, 4, 5]);
+});
+test('difficulty and progress climb steadily to the end, whatever the chapter sizes', () => {
+  const S = G.newGame(5), total = G.before(S, 7);
+  let diff = 0, tier = -1;
+  for (; S.story < total; S.story++) {
+    const { k } = G.stage(S);
+    S.sectors[k] = { solved: true };
+    const o = G.storyOp(S);
+    assert.ok(o.diff > diff && G.tier(S) > tier); diff = o.diff; tier = G.tier(S);
+  }
+  assert.equal(diff, G.SECTORS[6].diff[1]);
+  assert.equal(G.storyOp(S), null);
+  assert.equal(G.tier(S), 7);
+});
+test('a campaign from before chapters varied keeps its progress', () => {
+  for (const story of [0, 3, 9, 10, 25, 69, 70]) {
+    const S = built();
+    delete S.chapters; S.story = story; S.side = 2;
+    G.migrate(S);
+    const k = Math.floor(story / 10);
+    assert.equal(G.before(S, Math.min(k, 7)) + story % 10, story);
+    if (story < 70) { assert.equal(G.stage(S).i, story % 10); assert.equal(G.storyNeed(S), G.RULES.sideNeed[k]); }
+    const same = JSON.stringify(S.chapters);
+    assert.equal(JSON.stringify(G.migrate(S).chapters), same);
+  }
+});
+test('fog appears from the second sector, and its puzzles can be solved', () => {
+  const S = built();
+  for (let d = 0; d < 40; d++) { G.rollOps(S); assert.ok(S.ops.every(o => !o.fog)); }
+  S.sectors.push(S.sectors[0]);
+  let seen = 0;
+  for (let d = 0; d < 100; d++) { G.rollOps(S); seen += S.ops.filter(o => o.fog).length; }
+  assert.ok(seen > 60 && seen < 150, `${seen} of 300`);
+  S.sectors.pop();
+  G.setDept(S, 0, 0, 0); S.crew[0].apt[0] = 6; G.assign(S, 0, 0, S.crew[0].id);
+  assert.ok(G.startOp(S, { kind: 'funds', name: 'Test', reward: 100, n: 14, diff: 1, fog: 0.4 }));
+  const m = S.mission;
+  assert.ok(m.p.fog.length);
+  assert.ok(solve(S).won);
 });
 test('side operations are never repeated the next day, or twice in one', () => {
   const S = built();
@@ -225,7 +274,7 @@ test('posting idle crew fills beds without moving anyone', () => {
 });
 const underAttack = () => {
   const S = built();
-  S.story = G.PER; S.funds = 1e6;
+  S.story = G.before(S, 1); S.funds = 1e6;
   G.openSector(S);
   const s = S.sectors[1];
   s.vals = [...s.p.sol];
