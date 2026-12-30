@@ -21,7 +21,8 @@ export const RULES = {
   // Fog jobs: the first sector they appear in, how often, the share of numbers hidden, and what they pay.
   fogFrom: 2, fogChance: 0.35, fogHide: [0.2, 0.4], fogLeast: 3, fogPay: 1.3,
   goodPay: 1.5, // what well-paid jobs pay, once Intel can find them
-  baseFunds: 40, fundsPer: 2, healDays: 4, healPer: 30,
+  baseFunds: 40, fundsPer: 2, healDays: 4,
+  healAt: [6, 25, 60], // Medical output that takes 1, 2 and 3 days off healing
   evenOdds: 0.7, slope: 0.8, minOdds: 0.05, maxOdds: 0.97, hurtOnWin: 0.2,
   minPower: 0.75, easiest: 0.2, 
   // Undos in an operation, by power compared with its difficulty. Intel is the number of bridges planned at once: baseIntel, which everyone has, plus what the crew add.
@@ -328,7 +329,7 @@ export function totals(S) {
     power: powerOf(S, t),
     income: RULES.baseFunds + t[3] * RULES.fundsPer,
     scouts: intelOf(t[1], 'scouts') + bonus(S, 'scouts'),
-    heal: clamp(RULES.healDays - Math.floor(t[4] / RULES.healPer) - bonus(S, 'heal'), 1, RULES.healDays),
+    heal: clamp(RULES.healDays - RULES.healAt.filter(n => t[4] >= n).length - bonus(S, 'heal'), 1, RULES.healDays),
   };
 }
 

@@ -190,7 +190,7 @@ const more = [
   'Raises your Intel, which is how many bridges you can plan at once. Higher Intel also finds more and better side operations and prepares you for attacks. It makes no power.',
   'Its output becomes research every day.',
   `Each point of output earns ${R.fundsPer} funds a day, on top of a basic ${R.baseFunds}.`,
-  `Every ${R.healPer} points of output takes a day off healing time.`,
+  `Takes a day off healing time at ${R.healAt.join(', ').replace(/, ([^,]*)$/, ' and $1')} points of output.`,
 ];
 $('depts').innerHTML = DEPTS.map((d, i) => `<div>${icon(i)}<p><b>${d.name}.</b> ${more[i]}</p></div>`).join('');
 $('links').textContent = `When a bridge joins two platforms of the same department, both gain ${pc(R.link)} output. A double bridge counts twice, so a pair joined by one gains ${pc(R.link * 2)} each. Bonuses add up across all of a platform’s bridges, and two upgrades raise them.`;

@@ -589,3 +589,11 @@ test('the crew needed for the next Intel point is based on the average grade', (
   assert.equal(G.crewToNext(S), Math.ceil(10 / mean));
   assert.equal(G.crewToNext(withIntel(300)), 0);
 });
+
+test('a few Medical crew are enough to save the first day of healing', () => {
+  for (const [out, days] of [[0, 4], [5, 4], [6, 3], [24, 3], [25, 2], [60, 1], [500, 1]]) {
+    const S = built(); G.setDept(S, 0, 0, 4);
+    S.crew[0].apt[4] = out; G.assign(S, 0, 0, S.crew[0].id);
+    assert.equal(G.totals(S).heal, days, `${out} healing`);
+  }
+});
