@@ -22,7 +22,9 @@ There is no build step and nothing to install.
 
 ## On an iPhone Home Screen
 
-The status bar style is `black` so that iOS draws no fade over the top of the page. iOS reads it only when the icon is added, so an older icon keeps the fade until it is added again. Copy the save first (Menu, Move your save), because deleting an icon deletes its save.
+The orange header is pinned to the top, and iOS carries its colour up behind the clock with no fade. Leave out `apple-mobile-web-app-status-bar-style`: setting it to `black` would put a black strip there on newly added icons.
+
+Each icon keeps its own save, and deleting an icon deletes it. Move a save with Menu, Move your save.
 
 ## Files
 
