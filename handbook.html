@@ -122,6 +122,8 @@ input{width:100%;height:44px;accent-color:#f0602b}:focus-visible{outline:3px sol
   <h3>Power decides how many mistakes you survive</h3>
   <p id="power"></p>
   <table><thead><tr><th>Your power, compared with the operation</th><th>What happens</th></tr></thead><tbody id="spare"></tbody></table>
+  <h3>Reading the list</h3>
+  <p id="reading"></p>
   <h3>Puzzle sizes</h3>
   <p id="sizes"></p>
   <h3>Fog jobs</h3>
@@ -195,6 +197,7 @@ $('unlock').textContent = `Each story operation unlocks after you win a number o
 $('wounds').innerHTML = `A failed operation wounds one to three Strike crew, more later in the campaign. If you succeed after making mistakes, each mistake wounds one. A simulated success has a ${pc(R.hurtOnWin)} chance of wounding one. Wounded crew keep their bed but produce nothing for up to ${R.healDays} days. Medical shortens that, to 1 day at best. Nobody dies. If wounds leave you without enough power to launch, send other crew to Strike or use the Rest button in Campaign until they recover. If Strike has empty beds, Campaign also offers a <b>Move crew to Strike</b> button, which moves as few people as it can.`;
 $('power').textContent = `Power is all your Strike output, plus any upgrades. Each operation has a difficulty to compare it with.`;
 rows('spare', [[`Under ${pc(R.minPower)}`, 'You cannot launch it'], [`${pc(R.minPower)} or more`, 'The first mistake fails it'], ...R.spareAt.map((v, i) => [`${pc(v)} or more`, `You survive ${i + 1} mistake${i ? 's' : ''}`])]);
+$('reading').textContent = `Campaign shows three boxes for each operation: size, difficulty and reward. Difficulty compares your power with the operation, so it changes as your base does. Hard (red) allows no mistakes, Medium (orange) allows one and Easy (green) allows two or more. Too hard (grey) means you need more power to launch. It doesn’t measure the puzzle itself: bigger boards and fog take more working out.`;
 $('sizes').textContent = `Side operations have ${sideSize(0, R.sideMin)} to ${sideSize(0, R.sideMax)} platforms at the start and ${sideSize(6, R.sideMin)} to ${sideSize(6, R.sideMax)} by the last sector. Story operations grow from ${storySize(0)} to ${storySize(6.9, true)}. The game makes ${R.choices} puzzles each time and gives you the hardest.`;
 const prize = n => raidPrize(n), [every, most] = R.raidEvery;
 $('raidwhen').textContent = `Once you have built ${R.raidFrom} sectors, the enemy attacks one of your platforms every ${every} to ${most} days. You get ${R.warn} day’s warning, and Intel levels and an upgrade can add more. The target is ringed in red on the sea chart. When the attack arrives you have to defend before launching anything else, but you can move crew first. Defending takes the day. Attacks stop when you win the campaign.`;

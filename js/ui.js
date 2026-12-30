@@ -197,6 +197,25 @@ function whole() {
 
 const makes = (d, out) => `${G.worth(d, out)} ${G.MAKES[d].unit}${G.MAKES[d].daily ? ' a day' : ''}`;
 
+// An operation at a glance: size, difficulty for your power, and reward.
+const box = (cls, label, value, more) => `<div class="${cls}"><span>${label}</span><b>${value}</b><small>${more}</small></div>`;
+const pays = { funds: ['💰', 'pay3', 'funds'], rp: ['🔬', 'pay2', 'research'], crew: ['👥', 'pay1', 'recruit'] };
+const some = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+function facts(o) {
+  const power = G.totals(S).power, need = Math.ceil(o.diff * G.RULES.minPower), n = G.spare(S, o);
+  // The power that would survive one more mistake.
+  const step = G.RULES.spareAt.find(r => power < o.diff * r), more = step ? `<br>${n + 1} at ${Math.ceil(o.diff * step)} power` : '';
+  const hard = power < need ? ['no', '⛔', 'Too hard', `needs ${need} power`] : n > 1 ? ['easy', '🟢', 'Easy', `${n} mistakes allowed${more}`]
+    : n ? ['fair', '🟠', 'Medium', `1 mistake allowed${more}`] : ['hard', '🔴', 'Hard', `no mistakes allowed${more}`];
+  const [face, cls, unit] = pays[o.kind] || pays.funds;
+  return `<div class="facts">${box('', '🧩 Size', o.n, o.fog ? 'platforms, some hidden' : 'platforms')}${box(hard[0], `${hard[1]} Difficulty`, hard[2], hard[3])}${
+    box(cls, `${face} Reward`, o.kind === 'story' ? o.cash : o.reward, o.kind === 'story' ? `funds, and ${some(o.reward, 'recruit')}` : o.kind === 'crew' && o.reward > 1 ? 'recruits' : unit)}</div>`;
+}
+function raidFacts(o) {
+  const n = G.raidSpare(S, o), step = G.RULES.raidSteps.find(r => G.totals(S).power < o.diff * r), steps = G.RULES.raidSteps.filter(r => G.totals(S).power >= o.diff * r).length;
+  return `<div class="facts">${box('', '🧩 Size', o.n, 'platforms')}${box(['hard', 'fair', 'easy', 'easy'][steps], `${['🔴', '🟠', '🟢', '🟢'][steps]} Spare moves`, n, step ? `${n + 1} at ${Math.ceil(o.diff * step)} power` : 'the most your power can give')}${box('pay3', '💰 Reward', o.cash, 'funds, and experience')}</div>`;
+}
+
 // Every Intel level, and which ones the whole base has reached.
 function ladder() {
   const out = G.totals(S).out[1], lvl = G.intelLevel(out);
@@ -229,16 +248,14 @@ const PANELS = {
   ops() {
     const ready = S.sectors[0].solved, st = G.storyOp(S);
     if (!ready) return '<h2>Campaign</h2><p>Corrigan’s ships have closed the strait. Build a base, gather a crew and break the blockade, one sector at a time.</p>' + stepList();
-    const people = n => `${n} recruit${n > 1 ? 's' : ''}`;
-    const reward = o => o.kind === 'funds' ? `${o.reward} funds` : o.kind === 'rp' ? `${o.reward} research` : o.kind === 'crew' ? people(o.reward) : `${people(o.reward)} and ${o.cash} funds`;
     const row = (o, id) => {
-      const ok = G.canLaunch(S, o), n = G.spare(S, o);
-      return `<li class="row"><div><h3>${o.name}</h3>${o.text ? `<p>${o.text}</p>` : ''}<p class="muted">${o.good ? '<b class="goodtag">Well paid</b> ' : ''}${o.fog ? '<b class="fogtag">Fog</b> ' : ''}${o.n} platforms${o.fog ? ', some with hidden numbers' : ''}. ${o.locked ? `Needs ${Math.ceil(o.diff * G.RULES.minPower)} power` : ok ? n ? `Survives ${n} mistake${n > 1 ? 's' : ''}` : 'No mistakes allowed' : `Needs ${Math.ceil(o.diff * G.RULES.minPower)} power to launch`}${ok && n < 2 ? ` (${n + 1} with ${Math.ceil(o.diff * G.RULES.spareAt[n])} power)` : ''}. Earns ${reward(o)}.</p></div>
+      const ok = G.canLaunch(S, o);
+      return `<li class="row op"><h3>${o.name}${o.good ? ' <b class="goodtag">Well paid</b>' : ''}${o.fog ? ' <b class="fogtag">Fog</b>' : ''}</h3>${o.text ? `<p>${o.text}</p>` : ''}${facts(o)}
         <div class="launch"><button class="${id === 'story' ? 'go' : ''}" data-k="op${id}" data-do="op" data-v="${id}" ${ok ? '' : 'disabled'}>${o.locked ? 'Locked' : 'Launch'}</button>${id === 'story' ? '' : `<button data-k="sim${id}" data-do="sim" data-v="${id}">Simulate ${Math.round(G.chance(S, o) * 100)}%</button>`}</div></li>`;
     };
     const heal = G.strikeHeal(S), r = G.reinforcement(S);
     const full = G.beds(S) + G.barracks(S) - S.crew.length;
-    if (G.raidDue(S)) { const o = G.raidOp(S), n = G.raidSpare(S, o); return `<h2>Under attack</h2><p><b>${o.name}.</b> You can’t launch anything else until you have dealt with this.</p><p>${o.n} platforms. Your power of ${G.totals(S).power} gives you ${n} spare move${n > 1 ? 's' : ''}${n <= G.RULES.raidSteps.length ? ` (${n + 1} with ${Math.ceil(o.diff * G.RULES.raidSteps[n - 1])} power)` : ''}. Winning earns ${o.cash} funds, and experience for everyone at work.</p><p class="muted">You can still move crew first.</p><div class="acts"><button class="go" data-k="defend" data-do="defend">Defend</button></div>${postButton()}`; }
+    if (G.raidDue(S)) { const o = G.raidOp(S); return `<h2>Under attack</h2><p><b>${o.name}.</b> You can’t launch anything else until you have dealt with this.</p>${raidFacts(o)}<p class="muted">You can still move crew first.</p><div class="acts"><button class="go" data-k="defend" data-do="defend">Defend</button></div>${postButton()}`; }
     const warn = G.raidSeen(S) ? `<div class="alarm"><h3>Attack expected ${soon()}</h3><p>The target is ${S.sectors[S.raid.k].plats[S.raid.i].dept === null ? 'an empty platform' : G.DEPTS[S.sectors[S.raid.k].plats[S.raid.i].dept].name} at ${G.SECTORS[S.raid.k].name}. ${G.totals(S).power < G.raidOp(S).diff ? `More power gives you more spare moves, up to ${Math.ceil(G.raidOp(S).diff * G.RULES.raidSteps.at(-1))}.` : 'Your power is good for the defence.'}</p></div>` : '';
     return `<h2>Campaign</h2>${warn}${stepList()}<p class="muted">Your power is ${G.totals(S).power}. ${full > 0 ? `You have room for ${full} more crew.` : 'You have no room for recruits.'}</p>
       ${postButton()}${r ? `<div class="acts"><button class="go" data-k="strike" data-do="strike">Move ${r.moves.length} crew to Strike</button></div><p class="muted">Strike has empty beds. This raises your power from ${G.totals(S).power} to ${r.power}, ${r.enough ? 'enough to launch' : `but you will still need ${r.need} for`} “${r.op.name}”.</p>` : ''}
