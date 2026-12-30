@@ -205,3 +205,4 @@ dialog{max-height:calc(100dvh - 32px);overflow-y:auto}
 .facts.pairs{grid-template-columns:repeat(2,minmax(0,1fr))}
 @media(max-width:350px){#stats{gap:6px}#stats dd{font-size:17px}}
 .log button{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;width:100%;text-align:left;font-weight:400}.log i{font-style:normal;font-size:24px;line-height:1;color:var(--soft)}
+#fresh{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;padding:10px 16px;background:var(--panel);color:var(--ink)}
