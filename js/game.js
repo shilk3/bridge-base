@@ -520,7 +520,7 @@ function train(S, points) {
 // Settle an operation. share is the part of the reward paid; hurt is how many people a success wounded.
 export const passage = t => Math.round(RULES.passage * (1 + t) / 10) * 10;
 export function finishOp(S, op, won, share = 1, hurtCount = 0) {
-  const count = () => ({ Funds: S.funds, Research: S.rp, Crew: S.crew.length, Power: totals(S).power, Intel: planLimit(S) });
+  const count = () => ({ Power: totals(S).power, Intel: planLimit(S), Research: S.rp, Funds: S.funds, Crew: S.crew.length });
   const r = { won, name: op.name, kind: op.kind, finale: !!op.finale, day: S.day, before: count(), cash: 0, rp: 0, recruits: [], lost: 0, hurt: [], up: [] };
   let text;
   const part = v => Math.ceil(v * share);
