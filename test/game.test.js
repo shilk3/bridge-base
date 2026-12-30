@@ -581,3 +581,11 @@ test('an old report keeps what it showed on the day', () => {
   assert.equal(S.log.length, 30);
   assert.ok(G.readSave(G.saveCode(S)));
 });
+
+test('the crew needed for the next Intel point is based on the average grade', () => {
+  const S = withIntel(15);
+  S.crew.forEach((c, i) => { if (i) c.apt[1] = 2; });
+  const mean = (15 + 2 * (S.crew.length - 1)) / S.crew.length;
+  assert.equal(G.crewToNext(S), Math.ceil(10 / mean));
+  assert.equal(G.crewToNext(withIntel(300)), 0);
+});

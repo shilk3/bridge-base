@@ -193,11 +193,18 @@ function whole() {
     const inner = `${d === null ? blank : icon(d)}<span><b>${name}</b> <small>${q.length ? `${ids.length} of ${cap} crew` : 'No platforms'}</small>${boxes(ids, cap)}</span><span><b>${value}</b>${d === null || !q.length ? '' : `<br><small>${ids.length === cap && full.out[d] === t.out[d] ? 'Full' : d === 1 && fullLvl === lvl ? `still ${lvl} when full` : `about ${d === 1 ? fullLvl : G.worth(d, full.out[d])} when full`}</small>`}</span>`;
     return d === null ? `<div>${inner}</div>` : `<button data-k="w${d}" data-do="crewOf" data-v="${d}">${inner}</button>`;
   };
+  const mean = (d, title, text) => `<div>${icon(d)}<span><b>${title}</b><small>${text}</small></span></div>`;
+  const more = G.crewToNext(S), beds = all.filter(q => q.pl.dept === 1).reduce((n, q) => n + q.cap - q.pl.crew.length, 0);
+  const cure = (Math.floor(t.out[4] / G.RULES.healPer) + 1) * G.RULES.healPer;
   return `<section class="whole"><h2>Whole base</h2>
     <div class="levels two"><div class="now"><span>Power now</span><b>${t.power}</b></div><div><span>Power with full crew</span><b>${topped ? '' : 'about '}${full.power}</b></div></div>
     <div class="plats">${G.DEPTS.map((d, i) => row(i, d.name, i === 1 ? `Intel ${lvl}</b>${up ? `<span class="toward"><i style="width:${toNext()}%"></i></span>` : ''}<b>` : makes(i, t.out[i]))).join('')}${row(null, 'No department', 'Nothing')}</div>
-    <p class="muted"><b>Intel ${lvl}</b> lets you plan ${planText()}. ${up ? `You are ${toNext()}% of the way to Intel ${lvl + 1}, which also brings: ${up.does[0].toLowerCase() + up.does.slice(1)}.` : 'That is as high as it goes.'}</p>
-    <p class="muted">You also get ${G.RULES.baseFunds} funds a day. Wounds take ${t.heal} day${t.heal > 1 ? 's' : ''} to heal.</p></section>`;
+    <h3>What this gets you</h3>
+    <div class="means">
+      ${mean(1, `Plan ${planText()}`, up ? `<b>About ${more} more crew</b> for Intel ${lvl + 1}, or fewer with good Intel grades. ${beds ? `You have ${some(beds, 'empty Intel bed')}.` : 'You have no empty Intel beds, so you would need another Intel platform.'} It also brings: ${up.does[0].toLowerCase() + up.does.slice(1)}.` : 'Your Intel is as high as it goes.')}
+      ${mean(3, `${t.income} funds a day`, `You always get ${G.RULES.baseFunds}, and Supply ${t.out[3] ? `adds ${G.worth(3, t.out[3])}` : 'would add to it'}. <b>Each Supply crew adds ${G.RULES.fundsPer} to ${G.RULES.fundsPer * 6} a day</b>, from grade E to grade S.`)}
+      ${mean(4, `Wounds take ${some(t.heal, 'day')} to heal`, t.heal > 1 ? `<b>${cure} healing</b> would make it ${some(t.heal - 1, 'day')}. You have ${t.out[4]}. Each Medical crew adds 1 to 6, from grade E to grade S.` : 'That is as fast as it gets.')}
+    </div></section>`;
 }
 
 const makes = (d, out, s, i) => `${s ? G.platWorth(S, s, i, d, out) : G.worth(d, out)} ${G.MAKES[d].unit}${G.MAKES[d].daily ? ' a day' : ''}`;
