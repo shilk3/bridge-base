@@ -211,6 +211,8 @@ export function migrate(S) {
     c.xp = c.apt.map((_, i) => i === d ? c.xp || 0 : 0);
     if (posts.has(c.id)) c.job = d;
   }
+  // That could leave someone with more than their next grade takes.
+  for (const c of S.crew) c.xp.forEach((n, d) => { if (c.apt[d] < 6 && n >= RULES.grow[c.apt[d]]) { c.apt[d]++; c.xp[d] = 0; } });
   if (!S.chapters) rollChapters(S);
   // Operations used to need no team.
   if (S.ops.some(o => !o.team)) { for (const o of S.ops) o.team ||= rollTeam(o.kind, tier(S)); ease(S); }

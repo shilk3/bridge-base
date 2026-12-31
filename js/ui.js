@@ -360,14 +360,16 @@ const PANELS = {
   crew() {
     const posts = new Map(G.platforms(S).flatMap(q => q.pl.crew.map(id => [id, q.pl.dept])));
     const room = G.beds(S) + G.barracks(S) - S.crew.length, all = G.platforms(S);
-    const inList = { all: () => true, idle: c => !posts.has(c.id) && !c.out, gone: c => c.out, hurt: c => c.hurt }, is = v => inList[v] || (c => posts.get(c.id) === +v);
-    const views = [['all', 'All'], ...G.DEPTS.map((d, i) => [`${i}`, d.name]), ['idle', 'Barracks'], ['gone', 'Away'], ['hurt', 'Wounded']];
+    const gap = c => posts.has(c.id) ? Math.max(...c.apt) - c.apt[posts.get(c.id)] : 0; // grades below their best skill
+    const inList = { all: () => true, idle: c => !posts.has(c.id) && !c.out, gone: c => c.out, hurt: c => c.hurt, misfit: c => gap(c) > 0 }, is = v => inList[v] || (c => posts.get(c.id) === +v);
+    const views = [['all', 'All'], ...G.DEPTS.map((d, i) => [`${i}`, d.name]), ['idle', 'Barracks'], ['gone', 'Away'], ['hurt', 'Wounded'], ['misfit', 'Better at another job']];
     const list = S.crew.filter(is(show));
+    if (show === 'misfit') list.sort((a, b) => gap(b) - gap(a));
     if (sortBy !== null) list.sort((a, b) => b.apt[sortBy] - a.apt[sortBy]);
     const beds = d => all.filter(q => q.pl.dept === d).reduce((n, q) => n + q.cap - q.pl.crew.length, 0);
     return `<h2>Crew</h2><p>You have ${S.crew.length} crew, and room for ${room} more. Recruits come from solving operations.</p>
       ${postButton()}
-      <h3 id="showing">Show</h3><div class="chips" role="group" aria-labelledby="showing">${views.map(([v, n]) => `<button class="${v >= 0 ? `bd${v}` : ''}" data-k="f${v}" data-do="crewOf" data-v="${v}" aria-pressed="${show === v}">${n} <b>${S.crew.filter(is(v)).length}</b></button>`).join('')}</div>
+      <h3 id="showing">Show</h3><div class="chips" role="group" aria-labelledby="showing">${views.map(([v, n]) => `<button class="${v >= 0 ? `bd${v}` : v === 'misfit' ? 'wide' : ''}" data-k="f${v}" data-do="crewOf" data-v="${v}" aria-pressed="${show === v}">${n} <b>${S.crew.filter(is(v)).length}</b></button>`).join('')}</div>
       <p class="muted">Tap a skill to sort by it. Tap people to select them, then choose where they go. The coloured grade is for the job they have now, and a tick means it’s their best skill. Numbers such as 5/16 are experience towards their next grade.</p>
       <p class="muted"><b>Changing department costs a day.</b> People make nothing on their first day in a new one.</p>
       <div class="staff"><div class="head"><button data-k="pickall" data-do="pickAll" ${list.length ? '' : 'disabled'}>${list.length && list.every(c => picked.has(c.id)) ? 'Select none' : 'Select all'}</button>${G.DEPTS.map((d, i) => `<button data-k="sort${i}" data-do="sort" data-v="${i}" aria-pressed="${sortBy === i}" aria-label="Sort by ${d.name}" title="Sort by ${d.name}">${icon(i)}<span aria-hidden="true">${sortBy === i ? '▼' : ''}</span></button>`).join('')}</div>

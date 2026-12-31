@@ -736,3 +736,10 @@ test('upgrades come in pairs, and buying one shuts out the other', () => {
   G.RULES.labPairs = false;
   try { assert.ok(G.research(S, b.id)); assert.equal(S.rp, 1e6 - a.rp * G.RULES.pairPrice - b.rp); } finally { G.RULES.labPairs = true; }
 });
+
+test('experience past the next grade in a converted save becomes the grade', () => {
+  const S = built(), c = S.crew[0]; G.setDept(S, 0, 0, 1); G.assign(S, 0, 0, c.id);
+  c.apt[1] = 1; c.xp = 9;
+  G.migrate(S);
+  assert.deepEqual([c.apt[1], c.xp], [2, [0, 0, 0, 0, 0]]);
+});
