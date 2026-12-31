@@ -213,7 +213,7 @@ test('story operations unlock with side wins, and a full chapter unlocks the nex
     const need = G.storyNeed(S);
     assert.equal(G.storyOp(S).locked, need);
     assert.equal(G.canLaunch(S, { ...G.storyOp(S), diff: 0.1 }), false);
-    G.finishOp(S, job, true, 0.5); G.finishOp(S, job, true, 0.5); // two simulated wins make one
+    G.finishOp(S, job, true);
     G.finishOp(S, job, false);
     assert.equal(G.storyOp(S).locked, need - 1);
     while (G.storyOp(S).locked) G.finishOp(S, job, true);
@@ -366,7 +366,6 @@ test('attacks start after the second sector and block everything else', () => {
   assert.equal(S.raid, null);
   const T = underAttack(), day = T.day;
   assert.equal(G.startOp(T, { ...T.ops[0], diff: 0.01 }), false);
-  assert.equal(G.simulate(T, T.ops[0]), null);
   T.crew[0].hurt = 3;
   G.restUntilHealed(T);
   assert.equal(T.day, day);
@@ -434,14 +433,6 @@ test('a weak base always has something to launch', () => {
   for (let k = 0; k < 100; k++) { G.endDay(S); assert.ok(G.canLaunchAny(S)); }
 });
 test('operations below the minimum power cannot be launched', () => assert.equal(mission(0.7).started, false));
-test('simulating pays part of the reward, and never works on the story', () => {
-  const { S } = mission(0.7), op = { kind: 'funds', name: 'Test', reward: 100, diff: 0.001 };
-  let r, funds, income;
-  do { funds = S.funds; income = G.totals(S).income; S.report = null; r = G.simulate(S, op); } while (!r.won);
-  assert.equal(S.funds, funds + 50 + income);
-  S.report = null;
-  assert.equal(G.simulate(S, { ...op, kind: 'story' }), null);
-});
 test('a wounded Strike team can always rest its way back to work', () => {
   const S = built();
   G.setDept(S, 0, 0, 0);
@@ -596,4 +587,12 @@ test('a few Medical crew are enough to save the first day of healing', () => {
     S.crew[0].apt[4] = out; G.assign(S, 0, 0, S.crew[0].id);
     assert.equal(G.totals(S).heal, days, `${out} healing`);
   }
+});
+
+test('half wins left by simulating become whole ones, and a win wounds nobody', () => {
+  const S = built(); S.side = 1.5;
+  assert.equal(G.migrate(S).side, 2);
+  G.setDept(S, 0, 0, 0); G.assign(S, 0, 0, S.crew[0].id);
+  assert.deepEqual(G.finishOp(S, { kind: 'funds', name: 'Test', reward: 2, diff: 1 }, true).hurt, []);
+  assert.equal(S.side, 3);
 });

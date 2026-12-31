@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Bridge Base handbook</title>
-<meta name="claude:search" content="The rules and mechanics guide for Bridge Base, a browser game mixing Bridges (Hashiwokakero) puzzles with sea base building. Explains puzzles, departments, crew, bridge bonuses, operations, odds, research and sectors, with an odds calculator. Turquoise and orange, with drawn platforms.">
+<meta name="claude:search" content="The rules and mechanics guide for Bridge Base, a browser game mixing Bridges (Hashiwokakero) puzzles with sea base building. Explains puzzles, departments, crew, bridge bonuses, operations, research and sectors. Turquoise and orange, with drawn platforms.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Stencil+One&family=Saira:wght@400;600;700&display=swap">
 <style>
@@ -28,8 +28,7 @@ nav{display:flex;gap:4px 20px;flex-wrap:wrap}nav a{color:inherit;font-weight:700
 .bd0{background:#f58a62}.bd1{background:#7fb2f0}.bd2{background:#c39be6}.bd3{background:#f7cf52}.bd4{background:#e3ecea}
 table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{text-align:left;padding:10px 10px 10px 0;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--soft);font-weight:600}
 .n{text-align:right}.n+*{padding-left:16px}
-.odds{display:grid;gap:10px;max-width:560px}.odds output{font:400 56px/1 "Saira Stencil One",Impact,sans-serif}
-input{width:100%;height:44px;accent-color:#f0602b}:focus-visible{outline:3px solid currentColor;outline-offset:3px}
+:focus-visible{outline:3px solid currentColor;outline-offset:3px}
 @media(max-width:600px){table{font-size:14px}}
 </style>
 </head>
@@ -134,11 +133,8 @@ input{width:100%;height:44px;accent-color:#f0602b}:focus-visible{outline:3px sol
   <p id="fog"></p>
   <h3>Well-paid jobs</h3>
   <p id="good"></p>
-  <h3>Simulating instead</h3>
-  <p id="sim"></p>
-  <div class="odds"><label for="ratio">Your power compared with the operation’s difficulty: <b id="pct"></b></label><input id="ratio" type="range" min="10" max="150" value="100"><div><output id="odds" for="ratio"></output> chance if simulated</div></div>
   <h3>Side operation rewards</h3>
-  <p>These are the full rewards for solving the puzzle. Side operations need less power than the current story operation, and harder ones pay more. All rewards grow with every story operation you win. This table shows the start of each sector.</p>
+  <p>These are the rewards for solving the puzzle. Side operations need less power than the current story operation, and harder ones pay more. All rewards grow with every story operation you win. This table shows the start of each sector.</p>
   <table><thead><tr><th>Sector</th><th class="n">Funds</th><th class="n">Recruits</th><th class="n">Research</th></tr></thead><tbody id="side"></tbody></table>
 </section>
 
@@ -179,7 +175,7 @@ input{width:100%;height:44px;accent-color:#f0602b}:focus-visible{outline:3px sol
 </section>
 
 <script type="module">
-import { RULES as R, DEPTS, INTEL, SECTORS, CHAPTERS, TECH, passage, oddsFor, storyReward, sideReward, sideSize, storySize, raidPrize } from './js/game.js';
+import { RULES as R, DEPTS, INTEL, SECTORS, CHAPTERS, TECH, passage, storyReward, sideReward, sideSize, storySize, raidPrize } from './js/game.js';
 import { icon, oct } from './js/art.js';
 const $ = id => document.getElementById(id), pc = v => Math.round(v * 100) + '%';
 const need = k => `${Math.max(1, R.sideNeed[k] - R.sideSpread)} to ${R.sideNeed[k] + R.sideSpread}`;
@@ -194,11 +190,11 @@ const more = [
 ];
 $('depts').innerHTML = DEPTS.map((d, i) => `<div>${icon(i)}<p><b>${d.name}.</b> ${more[i]}</p></div>`).join('');
 $('links').textContent = `When a bridge joins two platforms of the same department, both gain ${pc(R.link)} output. A double bridge counts twice, so a pair joined by one gains ${pc(R.link * 2)} each. Bonuses add up across all of a platform’s bridges, and two upgrades raise them.`;
-$('growth').textContent = `Every operation you solve and every attack you repel gives a point of experience to everyone at work in a department. A simulated win gives half. Nobody gains anything while they are in the barracks, wounded or on a damaged platform. It takes ${R.grow[1]} points to rise from E to D, then ${R.grow.slice(2, 5).join(', ')} and ${R.grow[5]} to reach S. The new grade is for the job they are doing at the time. The Crew screen shows progress, such as 5/${R.grow[2]}, and reports list promotions.`;
+$('growth').textContent = `Every operation you solve and every attack you repel gives a point of experience to everyone at work in a department. Nobody gains anything while they are in the barracks, wounded or on a damaged platform. It takes ${R.grow[1]} points to rise from E to D, then ${R.grow.slice(2, 5).join(', ')} and ${R.grow[5]} to reach S. The new grade is for the job they are doing at the time. The Crew screen shows progress, such as 5/${R.grow[2]}, and reports list promotions.`;
 $('finding').textContent = `Recruiting operations bring the most people, from ${sideReward('crew', 0, 0)} at a time early on to ${sideReward('crew', 6, 1)} late in the campaign. Each story operation brings ${storyReward(0).reward}, or ${storyReward(0, true).reward} for the last of a chapter. From the second sector, people also move in when you solve a new sector’s puzzle: ${R.settlers * 2} the first time, and up to ${R.settlers * SECTORS.length} by the last.`;
 $('room').textContent = `Your crew limit is every bed on your finished platforms plus ${R.barracks} in the barracks, which upgrades can raise. Recruits you have no room for pay for passage instead, from ${R.passage} funds each early on to ${passage(6)} in the last sector.`;
-$('unlock').textContent = `Each story operation unlocks after you win a number of side operations. That number is random each time: ${need(0)} in the first sector, rising to ${need(SECTORS.length - 1)} in the last. Campaign shows how many the next one needs. A simulated win counts as half. Only wins since the last story operation count, and losses never take any away. If you fail a story operation, it stays unlocked and you can try again with a new puzzle.`;
-$('wounds').innerHTML = `A failed operation wounds one to three Strike crew, more later in the campaign. A simulated success has a ${pc(R.hurtOnWin)} chance of wounding one. Wounded crew keep their bed but produce nothing for up to ${R.healDays} days. Medical shortens that, to 1 day at best. Nobody dies. If wounds leave you without enough power to launch, send other crew to Strike or use the Rest button in Campaign until they recover. If Strike has empty beds, Campaign also offers a <b>Move crew to Strike</b> button, which moves as few people as it can.`;
+$('unlock').textContent = `Each story operation unlocks after you win a number of side operations. That number is random each time: ${need(0)} in the first sector, rising to ${need(SECTORS.length - 1)} in the last. Campaign shows how many the next one needs. Only wins since the last story operation count, and losses never take any away. If you fail a story operation, it stays unlocked and you can try again with a new puzzle.`;
+$('wounds').innerHTML = `A failed operation wounds one to three Strike crew, more later in the campaign. Wounded crew keep their bed but produce nothing for up to ${R.healDays} days. Medical shortens that, to 1 day at best. Nobody dies. If wounds leave you without enough power to launch, send other crew to Strike or use the Rest button in Campaign until they recover. If Strike has empty beds, Campaign also offers a <b>Move crew to Strike</b> button, which moves as few people as it can.`;
 $('power').textContent = `Power is all your Strike output, plus any upgrades. Each operation has a difficulty to compare it with.`;
 rows('spare', [[`Under ${pc(R.minPower)}`, 'You cannot launch it'], [`${pc(R.minPower)} or more`, `${R.undoAt[0][1]} undo`], ...R.undoAt.slice(1).map(([v, n]) => [`${pc(v)} or more`, `${n} undos`])]);
 $('raise').textContent = `Your Intel starts at ${R.baseIntel}, which you always have, and your crew add to it. It is shown at the top of the game. Add up the Intel grades of everyone working on Intel, with bonuses from bridges and upgrades. Each time the total reaches the next line in the table, your Intel goes up by 1 and adds what that line says, on top of the lines before it. It depends on who is working now and does not build up over time, so it drops if you move people away. The bar on the Base screen shows how close you are to the next point.`;
@@ -212,7 +208,6 @@ $('raidend').textContent = `Winning earns funds, from ${prize(1).cash} up to abo
 $('fog').textContent = `From sector ${R.fogFrom} on, each side operation has a ${pc(R.fogChance)} chance of fog, and Intel raises it. Fog hides up to ${pc(R.fogHide[0])} to ${pc(R.fogHide[1])} of the numbers, which show as “?”. A hidden platform still has a number, but the board doesn’t say when you have reached it. There is still exactly one solution, and you can work it out without guessing. Fog jobs pay ${pc(R.fogPay - 1)} more funds or research, or one more recruit. The report shows the hidden numbers afterwards.`;
 $('good').textContent = `Once your Intel reaches ${R.baseIntel + 1 + INTEL.findIndex(l => l.fx.good)}, some side operations are marked Well paid. They pay ${pc(R.goodPay - 1)} more funds or research, or one more recruit, and are no harder. The chance is ${pc(INTEL.find(l => l.fx.good).fx.good)}, rising to ${pc(INTEL.reduce((n, l) => n + (l.fx.good || 0), 0))} with the highest Intel. A job can be well paid and have fog, and then it pays both extras.`;
 rows('intel', INTEL.map((l, i) => [R.baseIntel + 1 + i, l.at, l.does]));
-$('sim').textContent = `You can leave any side operation to the dice for ${pc(R.simShare)} of its reward, experience and progress towards the story. Matching its difficulty gives a ${pc(R.evenOdds)} chance, and the odds stay between ${pc(R.minOdds)} and ${pc(R.maxOdds)}. Story operations have to be solved.`;
 $('begin').textContent = `You begin with ${R.startCrew} crew, ${R.startFunds} funds and the first sector already paid for.`;
 rows('side', SECTORS.map((s, n) => [s.name, ...['funds', 'crew', 'rp'].map(k => `${sideReward(k, n, R.sideMin)} to ${sideReward(k, n, R.sideMax)}`)]));
 $('side').querySelectorAll('td:first-child').forEach(c => { c.className = ''; });
@@ -222,8 +217,7 @@ const spread = [R.storyOps - R.storySpread, R.storyOps + R.storySpread], wins = 
 $('chapters').textContent = `Each sector is a chapter with its own plot and ${spread.join(' to ')} story operations, chosen at random from ${CHAPTERS[0].ops.length} when the campaign begins. The last one never changes. It is bigger and pays three times the funds.`;
 $('total').textContent = `Winning every puzzle first time, a campaign is ${SECTORS.length} sector puzzles, about ${SECTORS.length * R.storyOps} story operations and about ${wins} side operations, with an attack every few days on top.`;
 rows('story', SECTORS.map((s, k) => [s.name, `${s.diff[0]} to ${s.diff[1]}`, storyReward(k).cash, storyReward(k + 0.9, true).cash]));
-const odds = () => { const v = +$('ratio').value; $('pct').textContent = v + '%'; $('odds').textContent = pc(oddsFor(v, 100)); };
-$('ratio').addEventListener('input', odds); odds();
+
 
 const isl = [[70, 70, 'f0602b', '8d2f0d'], [410, 70, 'f7cf52', 'a3720b'], [70, 310, 'c39be6', '6b3a96'], [410, 310, '7fb2f0', '2f5f9e'], [240, 190, 'fdfdf9', '7d9a9b'], [410, 190, 'fdfdf9', '7d9a9b']];
 const spans = [[0, 1, 2], [0, 2, 1], [1, 5, 1], [2, 3, 1], [5, 3, 1], [4, 5, 2]];

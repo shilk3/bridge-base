@@ -176,8 +176,8 @@ function boxes(ids, cap) {
   const hurt = ids.filter(id => G.crewById(S, id).hurt).length;
   return `<span class="boxes ${cap > 48 ? 'most' : cap > 24 ? 'many' : ''}" aria-hidden="true">${Array.from({ length: cap }, (_, q) => `<i class="${q < ids.length - hurt ? 'on' : q < ids.length ? 'hurt' : ''}"></i>`).join('')}</span>`;
 }
-// Side wins towards the next story operation. Half a box is a simulated win.
-const meter = (n, of) => `<span class="meter" role="img" aria-label="${n} of ${of} side wins">${Array.from({ length: of }, (_, q) => `<i class="${n >= q + 1 ? 'on' : n > q ? 'half' : ''}"></i>`).join('')}</span>`;
+// Side wins towards the next story operation.
+const meter = (n, of) => `<span class="meter" role="img" aria-label="${n} of ${of} side wins">${Array.from({ length: of }, (_, q) => `<i class="${n > q ? 'on' : ''}"></i>`).join('')}</span>`;
 const blank = '<span class="blank"></span>';
 
 // What all the sectors make together. Tapping a department lists its crew.
@@ -269,7 +269,7 @@ const PANELS = {
     const row = (o, id) => {
       const ok = G.canLaunch(S, o);
       return `<li class="row op"><h3>${o.name}${o.good ? ' <b class="goodtag">Well paid</b>' : ''}${o.fog ? ' <b class="fogtag">Fog</b>' : ''}</h3>${o.text ? `<p>${o.text}</p>` : ''}${facts(o)}
-        <div class="launch"><button class="${id === 'story' ? 'go' : ''}" data-k="op${id}" data-do="op" data-v="${id}" ${ok ? '' : 'disabled'}>${o.locked ? 'Locked' : 'Launch'}</button>${id === 'story' ? '' : `<button data-k="sim${id}" data-do="sim" data-v="${id}">Simulate ${Math.round(G.chance(S, o) * 100)}%</button>`}</div></li>`;
+        <div class="launch"><button class="${id === 'story' ? 'go' : ''}" data-k="op${id}" data-do="op" data-v="${id}" ${ok ? '' : 'disabled'}>${o.locked ? 'Locked' : 'Launch'}</button></div></li>`;
     };
     const heal = G.strikeHeal(S), r = G.reinforcement(S);
     const full = G.beds(S) + G.barracks(S) - S.crew.length;
@@ -279,7 +279,7 @@ const PANELS = {
       ${postButton()}${r ? `<div class="acts"><button class="go" data-k="strike" data-do="strike">Move ${r.moves.length} crew to Strike</button></div><p class="muted">Strike has empty beds. This raises your power from ${G.totals(S).power} to ${r.power}, ${r.enough ? 'enough to launch' : `but you will still need ${r.need} for`} “${r.op.name}”.</p>` : ''}
       ${heal ? `<div class="acts"><button class="${G.canLaunchAny(S) ? '' : 'go'}" data-k="heal" data-do="heal">Rest ${heal} day${heal > 1 ? 's' : ''} until Strike recovers</button></div>` : ''}
       ${st ? `<h2 class="band">Story operation ${st.i + 1} of ${st.of}</h2>${st.locked ? `<div class="lock"><b>Win ${wins(st.locked)} to unlock this</b>${meter(S.side, G.storyNeed(S))}</div>` : ''}<ul class="list">${row(st, 'story')}</ul>` : ''}
-      <h2 class="band">Side operations</h2><p class="muted">Optional jobs that build up your base. You do one a day, then a new set arrives. Launch to solve it yourself, or simulate it for half the reward, experience and progress.</p>
+      <h2 class="band">Side operations</h2><p class="muted">Optional jobs that build up your base. You do one a day, then a new set arrives.</p>
       <ul class="list">${S.ops.map((o, i) => row(o, i)).join('')}</ul>
       <div class="acts"><button data-k="rest" data-do="rest">Rest for a day</button></div>
       ${S.log.length ? `<h2 class="band">Reports</h2><ul class="log">${S.log.slice(0, older ? S.log.length : 6).map((l, i) => { const line = `<span><b class="odds ${l.good ? '' : 'low'}">Day ${l.day}</b> ${esc(l.text)}</span>`; return `<li>${l.report ? `<button data-k="log${i}" data-do="past" data-v="${i}">${line}<i aria-hidden="true">›</i></button>` : line}</li>`; }).join('')}</ul>${S.log.length > 6 ? `<div class="acts"><button data-k="older" data-do="older">${older ? 'Show fewer' : 'Show older reports'}</button></div>` : ''}` : ''}`;
@@ -454,7 +454,6 @@ const ACT = {
     const s = S.sectors[view]; undo.push([...s.vals]); s.vals = s.vals.map(() => 0); msg = '';
   },
   op: v => { const op = v === 'story' ? G.storyOp(S) : S.ops[+v]; if (op && G.startOp(S, op)) { msg = ''; undo = []; confirmQuit = false; scrollTo(0, 0); } },
-  sim: v => { const r = G.simulate(S, S.ops[+v]); if (r) { msg = ''; scrollTo(0, 0); } },
   build: () => {
     const n = G.build(S)?.misses;
     undo = [];

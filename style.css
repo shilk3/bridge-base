@@ -184,7 +184,7 @@ dialog{max-height:calc(100dvh - 32px);overflow-y:auto}
 .band{margin:12px -16px 0;padding:12px 16px;background:light-dark(#0b3038,#17707a);color:#fff}
 .lock{display:grid;gap:8px;background:var(--tint);border-radius:6px;padding:12px 14px}
 .meter{display:flex;gap:4px}.meter i{flex:1;height:14px;border:2px solid var(--soft);border-radius:3px}
-.meter i.on{background:var(--good);border-color:var(--good)}.meter i.half{background:linear-gradient(90deg,var(--good) 50%,transparent 50%);border-color:var(--good)}
+.meter i.on{background:var(--good);border-color:var(--good)}
 .ups{display:grid;gap:4px;list-style:none}.ups li{display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:10px;align-items:center;font-size:15px}.ups svg{width:24px;height:24px;border-radius:4px;display:block}
 .steps p{font-size:15px}
 .fog .deck{fill:#5f7f86}.fog .leg{fill:#35525a}.fog .rim{stroke:#a9c3c7;stroke-dasharray:7 6}.fog text{fill:#fff}

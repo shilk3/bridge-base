@@ -17,22 +17,19 @@ export const RULES = {
   grow: [0, 8, 16, 28, 45, 70],
   // Story operations in a sector, and side wins needed before each one (by sector). Each is rolled within its spread.
   storyOps: 10, storySpread: 2, sideNeed: [3, 3, 4, 5, 5, 5, 6], sideSpread: 2,
-  simWin: 0.5, // what a simulated win counts for
   // Fog jobs: the first sector they appear in, how often, the share of numbers hidden, and what they pay.
   fogFrom: 2, fogChance: 0.35, fogHide: [0.2, 0.4], fogLeast: 3, fogPay: 1.3,
   goodPay: 1.5, // what well-paid jobs pay, once Intel can find them
   baseFunds: 40, fundsPer: 2, healDays: 4,
   healAt: [6, 25, 60], // Medical output that takes 1, 2 and 3 days off healing
-  evenOdds: 0.7, slope: 0.8, minOdds: 0.05, maxOdds: 0.97, hurtOnWin: 0.2,
   minPower: 0.75, easiest: 0.2, 
   // Undos in an operation, by power compared with its difficulty. Intel is the number of bridges planned at once: baseIntel, which everyone has, plus what the crew add.
   undoAt: [[0.75, 1], [1, 3], [1.5, 6]], baseIntel: 1,
-  simShare: 0.5, choices: 80,
+  choices: 80,
   raidFrom: 2, raidEvery: [3, 5], warn: 1,
   raidDiff: 0.7, raidMoves: 1, raidSteps: [0.75, 1, 1.5], raidOut: 3,
   sideMin: 0.45, sideMax: 0.95,
 };
-export const oddsFor = (power, diff) => clamp(RULES.evenOdds + (power / diff - 1) * RULES.slope, RULES.minOdds, RULES.maxOdds);
 // Rewards and sizes grow with t, the campaign's progress: story wins divided by the ten in each sector, so 0 to 7.
 export const storyReward = (t, finale) => ({ reward: finale ? 3 : 1, cash: Math.round((100 + 150 * t) / 10) * 10 * (finale ? 3 : 1) });
 // Side operation pay. f is how hard the job is, from sideMin to sideMax.
@@ -196,6 +193,7 @@ export function migrate(S) {
   // An operation launched before undos and plans were limited.
   const m = S.mission;
   if (m && !m.raid && m.undos === undefined) { m.undos = undos(S, m.op); m.cap = planLimit(S); }
+  S.side = Math.ceil(S.side || 0); // half wins, from when operations could be simulated
   if (S.chapters) return S;
   const old = [0, 1, 2, 3, 5, 6, 7, 9, 10, 11], k = Math.floor(S.story / 10), won = S.story % 10;
   S.chapters = SECTORS.map((_, q) => q < k ? { ops: old, need: old.map(() => RULES.sideNeed[q]) } : rollChapter(q, q === k ? old.slice(0, won) : []));
@@ -477,7 +475,6 @@ export function storyOp(S) {
   return { kind: 'story', ...o, ...storyReward(tier(S), o.finale), n: storySize(tier(S), o.finale), locked: Math.max(0, storyNeed(S) - S.side) };
 }
 
-export const chance = (S, op) => oddsFor(totals(S).power, op.diff);
 export const canLaunch = (S, op) => !op.locked && totals(S).power >= op.diff * RULES.minPower;
 // Planned bridges the player may take back during an operation, and how many they can have planned at once.
 export const undos = (S, op) => RULES.undoAt.reduce((n, [r, v]) => totals(S).power >= op.diff * r ? v : n, RULES.undoAt[0][1]) + bonus(S, 'undos');
@@ -506,44 +503,42 @@ function wound(S, n, ids = platforms(S).filter(q => q.pl.dept === 0).flatMap(q =
 }
 
 // Everyone at work gains experience from a win. Enough of it raises their grade in the job they are doing.
-function train(S, points) {
+function train(S) {
   const up = [];
   for (const q of platforms(S)) if (q.pl.dept !== null && !q.pl.out) for (const id of q.pl.crew) {
     const c = crewById(S, id), d = q.pl.dept;
     if (c.hurt || c.apt[d] >= 6) continue;
-    c.xp += points * (1 + bonus(S, 'train'));
+    c.xp += 1 + bonus(S, 'train');
     if (c.xp >= RULES.grow[c.apt[d]]) { c.xp = 0; c.apt[d]++; up.push({ name: c.name, dept: d, grade: c.apt[d] }); }
   }
   return up;
 }
 
-// Settle an operation. share is the part of the reward paid; hurt is how many people a success wounded.
+// Settle an operation.
 export const passage = t => Math.round(RULES.passage * (1 + t) / 10) * 10;
-export function finishOp(S, op, won, share = 1, hurtCount = 0) {
+export function finishOp(S, op, won) {
   const count = () => ({ Power: totals(S).power, Intel: planLimit(S), Research: S.rp, Funds: S.funds, Crew: S.crew.length });
   const r = { won, name: op.name, kind: op.kind, finale: !!op.finale, day: S.day, before: count(), cash: 0, rp: 0, recruits: [], lost: 0, hurt: [], up: [] };
   let text;
-  const part = v => Math.ceil(v * share);
   if (won) {
     const gains = [];
-    if (op.kind === 'rp') { r.rp = part(op.reward); S.rp += r.rp; }
-    const want = ['crew', 'story'].includes(op.kind) ? part(op.reward) + (op.kind === 'crew' ? bonus(S, 'recruits') : 0) : 0;
+    if (op.kind === 'rp') { r.rp = op.reward; S.rp += r.rp; }
+    const want = ['crew', 'story'].includes(op.kind) ? op.reward + (op.kind === 'crew' ? bonus(S, 'recruits') : 0) : 0;
     const joined = addCrew(S, want);
     r.recruits = joined.map(c => c.id);
     r.joined = joined.map(c => ({ name: c.name, apt: [...c.apt] })); // as they were on the day
     r.lost = want - r.recruits.length;
     // People you have no room for pay for passage instead.
-    r.cash = part(op.kind === 'funds' ? op.reward : op.cash || 0) + r.lost * passage(tier(S));
+    r.cash = (op.kind === 'funds' ? op.reward : op.cash || 0) + r.lost * passage(tier(S));
     S.funds += r.cash;
     const got = r.recruits.length;
     if (r.cash) gains.push(`${r.cash} funds`);
     if (r.rp) gains.push(`${r.rp} research`);
     if (got) gains.push(`${got} recruit${got > 1 ? 's' : ''}`);
-    r.up = train(S, share);
-    const hurt = r.hurt = wound(S, hurtCount);
+    r.up = train(S);
     if (op.kind === 'story') { S.story++; S.side = 0; if (!stage(S).of) S.won = true; }
-    else if (op.kind !== 'raid') S.side += share === 1 ? 1 : RULES.simWin;
-    text = `${op.name}: success. You gained ${gains.join(' and ')}.${hurt.length ? ` Wounded: ${hurt.join(', ')}.` : ''}`;
+    else if (op.kind !== 'raid') S.side++;
+    text = `${op.name}: success. You gained ${gains.join(' and ')}.`;
   } else if (op.kind === 'raid') {
     const pl = S.sectors[op.k].plats[op.i];
     const hurt = r.hurt = wound(S, Math.ceil(pl.crew.length / 2), pl.crew);
@@ -563,12 +558,6 @@ export function finishOp(S, op, won, share = 1, hurtCount = 0) {
   return r;
 }
 
-// Leave a side operation to the dice, for part of the reward.
-export function simulate(S, op) {
-  if (op.kind === 'story' || S.mission || S.report || raidDue(S)) return null;
-  const won = Math.random() < chance(S, op);
-  return S.report = finishOp(S, op, won, RULES.simShare, won && Math.random() < RULES.hurtOnWin ? 1 : 0);
-}
 
 // Launch an operation as a puzzle. plan maps gaps to bridges the player means to add; no holds their notes.
 export function startOp(S, op) {
