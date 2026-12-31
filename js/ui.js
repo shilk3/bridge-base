@@ -204,14 +204,14 @@ function whole() {
   const row = (d, name, value) => {
     const q = all.filter(w => w.pl.dept === d), ids = q.flatMap(w => w.pl.crew), cap = q.reduce((n, w) => n + w.cap, 0);
     if (d === null && !q.length) return '';
-    const inner = `${d === null ? blank : icon(d)}<span><b>${name}</b> <small>${q.length ? `${ids.length} of ${cap} crew` : 'No platforms'}</small>${boxes(ids, cap)}</span><span><b>${value}</b>${d === null ? '' : held(q, d === 0 ? full.power : d === 1 ? fullLvl : G.worth(d, full.out[d]), d === 1 && fullLvl === lvl)}</span>`;
+    const inner = `${d === null ? blank : icon(d)}<span><b>${name}</b> <small>${q.length ? `${ids.length} of ${cap} crew` : 'No platforms'}</small>${boxes(ids, cap)}</span><span><b>${value}</b>${d === null ? '' : held(q, d === 0 ? full.power : d === 1 ? fullLvl : d === 3 ? G.RULES.baseFunds + G.worth(3, full.out[3]) : G.worth(d, full.out[d]), d === 1 && fullLvl === lvl)}</span>`;
     return `<div>${inner}</div>`;
   };
   const mean = (d, title, text) => `<div>${icon(d)}<span><b>${title}</b><small>${text}</small></span></div>`;
   const more = G.crewToNext(S), extra = t.power - t.out[0];
   const cure = G.RULES.healAt.find(n => t.out[4] < n);
   return `<section class="whole"><h2>Whole base</h2>
-    <div class="plats">${G.DEPTS.map((d, i) => row(i, d.name, i === 0 ? `${t.power} power` : i === 1 ? `Intel ${lvl}` : makes(i, t.out[i]))).join('')}${row(null, 'No department', 'Nothing')}</div>
+    <div class="plats">${G.DEPTS.map((d, i) => row(i, d.name, i === 0 ? `${t.power} power` : i === 1 ? `Intel ${lvl}` : i === 3 ? `${t.income} funds a day` : makes(i, t.out[i]))).join('')}${row(null, 'No department', 'Nothing')}</div>
     <h3>What this gets you</h3>
     <div class="means">
       ${mean(0, `${t.power} power for operations`, `${extra ? `${t.out[0]} from Strike crew, plus ${extra} from upgrades. ` : ''}<b>Each Strike crew adds 1 to 6</b>, from grade E to grade S. More power gets you more undos, and lets you launch harder operations.`)}
