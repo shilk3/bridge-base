@@ -12,6 +12,7 @@ let S, view = 0, tab = 'ops', sel = null, manual = false, msg = '', undo = [], c
 let old = null, older = false, logY = 0; // the old report being read, whether all are listed, and where the list was
 let show = 'all', sortBy = null, picked = new Set(); // the Crew screen: who is listed, in what order, and who is selected
 let squad = null, later = false; // the team being chosen: { v: which operation, ids: who, at: the place being filled }
+let choice = ''; // the upgrade being confirmed in the Lab
 let moving = false, moveNote = '', codeShown = '', incoming = null; // moving a save, in the menu
 
 const current = () => S.mission || S.sectors[view];
@@ -373,8 +374,17 @@ const PANELS = {
   },
   lab() {
     return `<h2>Lab</h2><p class="muted">You have ${Math.floor(S.rp)} research. Lab crew add ${G.totals(S).out[2]} a day.</p>
-      <ul class="list">${G.TECH.filter(t => !G.has(S, t.id)).map(t => `<li class="row"><div><h3>${t.name}</h3><p>${t.does}</p></div><button data-k="t${t.id}" data-do="tech" data-v="${t.id}" ${S.rp >= t.rp ? '' : 'disabled'}>${t.rp} research</button></li>`).join('')}</ul>
-      ${S.tech.length ? `<h2 class="band">Upgrades you have</h2><ul class="list">${G.TECH.filter(t => G.has(S, t.id)).map(t => `<li class="row"><div><h3>${t.name}</h3><p>${t.does}</p></div><span class="odds">Ready</span></li>`).join('')}</ul>` : ''}`;
+      ${G.RULES.labPairs ? '<p>Upgrades come in pairs. <b>Choosing one gives up the other</b> for the rest of the campaign.</p>' : ''}
+      <ul class="list">${G.TECH.filter(t => !G.has(S, t.id) && !(G.rival(t) && G.has(S, G.rival(t).id))).map(t => {
+        const other = G.rival(t), buy = `<button data-k="t${t.id}" data-do="${other ? 'choose' : 'tech'}" data-v="${t.id}" ${S.rp >= G.price(t) ? '' : 'disabled'}>${G.price(t)} research</button>`;
+        if (!other) return `<li class="row"><div><h3>${t.name}</h3><p>${t.does}</p></div>${buy}</li>`;
+        const first = G.TECH.indexOf(t) < G.TECH.indexOf(other), sure = [t, other].find(q => q.id === choice);
+        const card = `<div><h3>${t.name}</h3><p>${t.does}</p>${buy}</div>`;
+        if (!sure) return first ? `<li class="pair">${card}<i>or</i>` : `${card}</li>`;
+        const loser = sure === t ? other : t;
+        return first ? `<li class="sure"><h3>Choose ${sure.name}?</h3><p>${sure.does}. You give up ${loser.name} for good.</p><div class="acts"><button class="go" data-k="buy" data-do="tech" data-v="${sure.id}">Yes, spend ${G.price(sure)}</button><button data-k="unchoose" data-do="choose" data-v="">Cancel</button></div></li>` : '';
+      }).join('')}</ul>
+      ${S.tech.length ? `<h2 class="band">Upgrades you have</h2><ul class="list">${G.TECH.filter(t => G.has(S, t.id)).map(t => `<li class="row"><div><h3>${t.name}</h3><p>${t.does}</p>${G.rival(t) && !G.has(S, G.rival(t).id) ? `<p class="muted">Chosen over ${G.rival(t).name}</p>` : ''}</div><span class="odds">Ready</span></li>`).join('')}</ul>` : ''}`;
   },
 };
 
@@ -493,7 +503,7 @@ function fresh() {
 }
 const ACT = {
   sector: v => { view = +v; sel = null; undo = []; msg = ''; },
-  tab: v => { squad = null; if (report()) ACT.home(); document.body.style.minHeight = ''; tab = v; picked.clear(); msg = ''; if (phone.matches) scrollTo(0, 0); },
+  tab: v => { squad = null; choice = ''; if (report()) ACT.home(); document.body.style.minHeight = ''; tab = v; picked.clear(); msg = ''; if (phone.matches) scrollTo(0, 0); },
   open: () => { if (G.openSector(S)) { undo = []; msg = ''; tab = 'base'; } },
   openNext: () => {
     if (!G.openSector(S)) return;
@@ -586,7 +596,8 @@ const ACT = {
   fill: () => G.fill(S, view, sel),
   in: v => G.assign(S, view, sel, +v),
   out: v => G.unassign(S, +v),
-  tech: v => G.research(S, v),
+  choose: v => { choice = v; },
+  tech: v => { G.research(S, v); choice = ''; },
   new: () => { confirmNew = true; },
   keep: () => { confirmNew = false; },
   new2: () => { S = G.newGame(); fresh(); },

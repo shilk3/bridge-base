@@ -29,6 +29,9 @@ export const RULES = {
   raidFrom: 2, raidEvery: [3, 5], warn: 1,
   raidDiff: 0.7, raidMoves: 1, raidSteps: [0.75, 1, 1.5], raidOut: 3,
   sideMin: 0.45, sideMax: 0.95,
+  // The Lab offers upgrades two at a time, in the order of TECH, and buying one gives up the other. Set labPairs to false
+  // to sell them all separately again, at their plain price.
+  labPairs: true, pairPrice: 2,
   // Teams, from the start of the campaign to the end: how many people, and the grade their leader needs. Then the days
   // they are away, and the experience each brings back from a win in the skill they went for.
   teamSize: { side: [2, 4], story: [3, 6] }, teamGrade: [3.2, 5.8], awayDays: { side: 2, story: 4 }, teamXp: 3,
@@ -245,6 +248,9 @@ export function checkSector(S, k) {
 }
 
 export const has = (S, id) => S.tech.includes(id);
+// The upgrade that this one is chosen over, if the Lab sells them in pairs, and what it costs.
+export const rival = t => RULES.labPairs ? TECH[TECH.indexOf(t) ^ 1] : null;
+export const price = t => t.rp * (RULES.labPairs ? RULES.pairPrice : 1);
 export const bonus = (S, key) => TECH.reduce((n, t) => t.fx[key] && has(S, t.id) ? n + t.fx[key] : n, 0);
 // Story operations in the sectors before k, and the one the campaign has reached: { k, i, of }.
 export const before = (S, k) => S.chapters.slice(0, k).reduce((n, c) => n + c.ops.length, 0);
@@ -816,8 +822,8 @@ export function endDay(S) {
 
 export function research(S, id) {
   const t = TECH.find(q => q.id === id);
-  if (!t || has(S, id) || S.rp < t.rp) return false;
-  S.rp -= t.rp;
+  if (!t || has(S, id) || (rival(t) && has(S, rival(t).id)) || S.rp < price(t)) return false;
+  S.rp -= price(t);
   S.tech.push(id);
   note(S, `${t.name} is ready: ${t.does[0].toLowerCase() + t.does.slice(1)}.`, true);
   return true;

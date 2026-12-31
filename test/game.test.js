@@ -722,3 +722,17 @@ test('a save from before teams still works', () => {
   assert.equal(G.totals(S).out[0], 4);
   const same = JSON.stringify(S); G.migrate(S); assert.equal(JSON.stringify(S), same);
 });
+
+test('upgrades come in pairs, and buying one shuts out the other', () => {
+  assert.equal(G.TECH.length % 2, 0);
+  for (const t of G.TECH) { assert.equal(G.rival(G.rival(t)), t); assert.notEqual(G.rival(t), t); }
+  const S = built(), [a, b] = G.TECH;
+  S.rp = G.price(a) - 1;
+  assert.equal(G.research(S, a.id), false);
+  S.rp = 1e6;
+  assert.ok(G.research(S, a.id));
+  assert.equal(S.rp, 1e6 - a.rp * G.RULES.pairPrice);
+  assert.equal(G.research(S, b.id), false);
+  G.RULES.labPairs = false;
+  try { assert.ok(G.research(S, b.id)); assert.equal(S.rp, 1e6 - a.rp * G.RULES.pairPrice - b.rp); } finally { G.RULES.labPairs = true; }
+});

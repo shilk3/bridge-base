@@ -169,8 +169,8 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,t
 
 <section id="lab">
   <h2>Research upgrades</h2>
-  <p>Lab output arrives as research every day, and some side operations bring more. Upgrades are permanent and can be bought in any order.</p>
-  <table><thead><tr><th>Upgrade</th><th>Effect</th><th class="n">Research</th></tr></thead><tbody id="tech"></tbody></table>
+  <p id="labs"></p>
+  <table><thead id="techhead"></thead><tbody id="tech"></tbody></table>
 </section>
 
 <section class="tint" id="campaign">
@@ -186,7 +186,7 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,t
 </section>
 
 <script type="module">
-import { RULES as R, DEPTS, INTEL, SECTORS, CHAPTERS, TECH, passage, storyReward, sideReward, sideSize, storySize, raidPrize } from './js/game.js';
+import { RULES as R, DEPTS, INTEL, SECTORS, CHAPTERS, TECH, passage, price, rival, storyReward, sideReward, sideSize, storySize, raidPrize } from './js/game.js';
 import { icon, oct } from './js/art.js';
 const $ = id => document.getElementById(id), pc = v => Math.round(v * 100) + '%';
 const need = k => `${Math.max(1, R.sideNeed[k] - R.sideSpread)} to ${R.sideNeed[k] + R.sideSpread}`;
@@ -224,7 +224,10 @@ rows('intel', INTEL.map((l, i) => [R.baseIntel + 1 + i, l.at, l.does]));
 $('begin').textContent = `You begin with ${R.startCrew} crew, ${R.startFunds} funds and the first sector already paid for.`;
 rows('side', SECTORS.map((s, n) => [s.name, ...['funds', 'crew', 'rp'].map(k => `${sideReward(k, n, R.sideMin)} to ${sideReward(k, n, R.sideMax)}`)]));
 $('side').querySelectorAll('td:first-child').forEach(c => { c.className = ''; });
-rows('tech', TECH.map(t => [t.name, t.does, t.rp]));
+$('labs').textContent = `Lab output arrives as research every day, and some side operations bring more. ${R.labPairs ? 'Upgrades come in pairs, and you can only ever have one of each two: choosing one gives up the other for the rest of the campaign. The game asks before you commit. You can take the pairs in any order.' : 'Upgrades are permanent and can be bought in any order.'}`;
+$('techhead').innerHTML = R.labPairs ? '<tr><th>Choose this</th><th>Or this</th></tr>' : '<tr><th>Upgrade</th><th>Effect</th><th class="n">Research</th></tr>';
+const offer = t => `<b>${t.name}</b>, ${price(t)} research<br>${t.does}`;
+rows('tech', R.labPairs ? TECH.filter((_, i) => i % 2 === 0).map(t => [offer(t), offer(rival(t))]) : TECH.map(t => [t.name, t.does, t.rp]));
 rows('sectors', SECTORS.map((s, k) => [s.name, s.n, s.cost, need(k)]));
 const spread = [R.storyOps - R.storySpread, R.storyOps + R.storySpread], wins = R.sideNeed.reduce((a, b) => a + b * R.storyOps, 0);
 $('chapters').textContent = `Each sector is a chapter with its own plot and ${spread.join(' to ')} story operations, chosen at random from ${CHAPTERS[0].ops.length} when the campaign begins. The last one never changes. It is bigger and pays three times the funds.`;

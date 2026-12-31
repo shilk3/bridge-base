@@ -19,6 +19,7 @@ export function play(skill = 0.8, maxDays = 3000, watch = () => {}) {
   const settle = (op, type) => { tally[type]++; G.finishOp(S, op, Math.random() < skill, op.kind === 'raid' ? [] : G.pickTeam(S, op)); };
   // For places in the next story teams that nobody can fill, put whoever is closest to work on the skill they lack.
   const school = () => {
+    if (S.crew.length < 10) return; // everyone is needed where they are
     const story = G.storyOp(S);
     let used;
     for (const { team } of [story, ...G.laterOps(S).slice(0, 3)].filter(Boolean)) for (const [n, place] of team.entries()) {
@@ -33,6 +34,7 @@ export function play(skill = 0.8, maxDays = 3000, watch = () => {}) {
     }
   };
   let staffed = 0;
+  const taste = Object.fromEntries(G.TECH.map(t => [t.id, Math.random()])); // which of two upgrades it prefers
   while (!S.won && S.day < maxDays) {
     const k = S.sectors.length - 1, last = S.sectors[k];
     if (!last.solved) { last.vals = [...last.p.sol]; G.checkSector(S, k); tally.base++; staffed = 0; }
@@ -41,7 +43,7 @@ export function play(skill = 0.8, maxDays = 3000, watch = () => {}) {
     // Reshuffling everyone is slow, so do it now and then and just post newcomers in between.
     if (S.day - staffed >= (S.crew.length < 20 ? 5 : 20)) { G.autoStaff(S); staffed = S.day; } else G.postIdle(S);
     school();
-    for (const t of G.TECH) G.research(S, t.id);
+    for (const t of G.TECH) if (!G.rival(t) || taste[t.id] > taste[G.rival(t).id]) G.research(S, t.id);
     watch(S);
     if (G.raidDue(S)) { settle(G.raidOp(S), 'raid'); continue; }
     const story = G.storyOp(S);
