@@ -56,7 +56,7 @@ g[data-i]{cursor:pointer}
 .over .deck{fill:#8f1030}.over .leg{fill:#4c0519}.over .rim{stroke:#e56a86}.over text{fill:#fff}
 .num{font:400 38px "Saira Stencil One",Impact,sans-serif;text-anchor:middle;fill:var(--deckink)}
 .sel{fill:none;stroke:#fff;stroke-width:5}
-.bed{fill:none;stroke-width:6;stroke:light-dark(#0b303833,#0b303833)}.bed.on{stroke:#0b3038}.bed.hurt{stroke:#c2183f}
+.bed{fill:none;stroke-width:6;stroke:light-dark(#0b303833,#0b303833)}.bed.on{stroke:#0b3038}
 .d0{fill:#f58a62!important}.d1{fill:#7fb2f0!important}.d2{fill:#c39be6!important}.d3{fill:#f7cf52!important}.d4{fill:#fdfdf9!important}
 .walker{fill:#0b3038}
 
@@ -150,7 +150,7 @@ small{font-size:13px;color:var(--soft)}.plats small{white-space:nowrap}
 .boxes i{width:13px;height:13px;border:2px solid var(--soft);border-radius:2px}
 .boxes.many{gap:2px}.boxes.many i{width:8px;height:10px;border-width:1px;border-radius:1px}
 .boxes.most{gap:1px}.boxes.most i{width:5px;height:8px;border-width:1px;border-radius:1px}
-.boxes i.on{background:var(--ink);border-color:var(--ink)}.boxes i.hurt{background:#c2183f;border-color:#c2183f}
+.boxes i.on{background:var(--ink);border-color:var(--ink)}
 .chips{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 .chips button{padding:6px 2px;font-size:14px;line-height:1.2}.chips b{display:block;font-size:17px}
 .chips button[aria-pressed=true]{background:var(--ink);color:var(--panel)}

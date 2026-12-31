@@ -217,7 +217,7 @@ test('story operations unlock with side wins, and a full chapter unlocks the nex
     G.finishOp(S, job, false);
     assert.equal(G.storyOp(S).locked, need - 1);
     while (G.storyOp(S).locked) G.finishOp(S, job, true);
-    S.crew[0].hurt = 0; // the failed job wounded the only fighter
+    S.crew[0].hurt = 0; G.assign(S, 0, 0, S.crew[0].id); // the failed job wounded the only fighter
     assert.ok(G.canLaunch(S, { ...G.storyOp(S), diff: 0.1 }));
     const r = G.finishOp(S, G.storyOp(S), true);
     assert.equal(r.finale, i === size - 1);
@@ -366,7 +366,7 @@ test('attacks start after the second sector and block everything else', () => {
   assert.equal(S.raid, null);
   const T = underAttack(), day = T.day;
   assert.equal(G.startOp(T, { ...T.ops[0], diff: 0.01 }), false);
-  T.crew[0].hurt = 3;
+  T.crew[0].hurt = 3; G.migrate(T);
   G.restUntilHealed(T);
   assert.equal(T.day, day);
 });
@@ -437,7 +437,7 @@ test('a wounded Strike team can always rest its way back to work', () => {
   const S = built();
   G.setDept(S, 0, 0, 0);
   G.assign(S, 0, 0, S.crew[0].id);
-  S.crew[0].hurt = 4;
+  S.crew[0].hurt = 4; G.migrate(S);
   assert.equal(G.canLaunchAny(S), false);
   assert.equal(G.strikeHeal(S), 4);
   G.restUntilHealed(S);
@@ -466,9 +466,9 @@ test('transferring crew fills free beds, then swaps places with the weakest', ()
   S.crew.forEach((c, i) => { c.apt[0] = i === 0 ? 1 : 3; });
   const ids = S.crew.map(c => c.id), first = ids.slice(0, a[0]), next = ids[a[0]], last = ids[a[0] + 1];
   assert.equal(G.transfer(S, first, 0).moved.length, a[0]);
-  assert.deepEqual(G.transfer(S, first, 0), { moved: [], swapped: [], stuck: [] }, 'already there');
+  assert.deepEqual(G.transfer(S, first, 0), { moved: [], swapped: [], stuck: [], resting: [] }, 'already there');
   G.transfer(S, [next], 2);
-  assert.deepEqual(G.transfer(S, [next], 0), { moved: [next], swapped: [ids[0]], stuck: [] });
+  assert.deepEqual(G.transfer(S, [next], 0), { moved: [next], swapped: [ids[0]], stuck: [], resting: [] });
   assert.equal(G.postOf(S, next).pl.dept, 0);
   assert.equal(G.postOf(S, ids[0]).pl.dept, 2, 'they trade places');
   S.crew.find(c => c.id === next).apt[0] = 1;
@@ -491,7 +491,7 @@ test('the whole-base estimate matches the real totals once every bed is full', (
   s.plats.forEach((q, i) => G.fill(S, 0, i));
   const { out, power } = G.totals(S);
   assert.deepEqual(G.baseWhenFull(S), { out, power });
-  S.crew[0].hurt = 2;
+  S.crew[0].hurt = 2; G.migrate(S);
   assert.deepEqual(G.baseWhenFull(S), { out, power }, 'wounds do not lower the estimate');
 });
 
@@ -595,4 +595,49 @@ test('half wins left by simulating become whole ones, and a win wounds nobody', 
   G.setDept(S, 0, 0, 0); G.assign(S, 0, 0, S.crew[0].id);
   assert.deepEqual(G.finishOp(S, { kind: 'funds', name: 'Test', reward: 2, diff: 1 }, true).hurt, []);
   assert.equal(S.side, 3);
+});
+
+// A Strike platform with n crew at work.
+const squad = n => {
+  const S = built(), i = S.sectors[0].p.isl.findIndex(q => q[2] >= n);
+  G.setDept(S, 0, i, 0);
+  S.crew.slice(0, n).forEach(c => G.assign(S, 0, i, c.id));
+  return { S, i, pl: S.sectors[0].plats[i], fail: () => G.finishOp(S, { kind: 'funds', name: 'Test', reward: 2, diff: 1 }, false) };
+};
+test('wounded crew rest in the barracks and go back when they heal', () => {
+  const { S, i, fail } = squad(2), pl = S.sectors[0].plats[i], full = G.baseWhenFull(S);
+  fail();
+  const c = S.crew.find(q => q.hurt);
+  assert.deepEqual([pl.crew.length, pl.crew.includes(c.id), G.away(S, 0, i).length], [1, false, 1]);
+  assert.deepEqual(G.baseWhenFull(S), full);
+  assert.ok(!G.idle(S).includes(c));
+  assert.equal(G.assign(S, 0, i, c.id), false);
+  assert.deepEqual(G.transfer(S, [c.id], 0).resting, [c.id]);
+  G.autoStaff(S); G.postIdle(S);
+  assert.ok(!pl.crew.includes(c.id));
+  pl.crew = pl.crew.slice(0, 1);
+  while (c.hurt) G.endDay(S);
+  assert.ok(pl.crew.includes(c.id));
+  assert.equal(c.post, undefined);
+});
+test('healed crew stay in the barracks if their bed is taken or the job has changed', () => {
+  for (const spoil of ['bed', 'job']) {
+    const { S, i, fail } = squad(2), pl = S.sectors[0].plats[i], cap = S.sectors[0].p.isl[i][2];
+    fail();
+    const c = S.crew.find(q => q.hurt);
+    if (spoil === 'job') G.setDept(S, 0, i, 2);
+    else while (pl.crew.length < cap) { const q = G.recruit(S); S.crew.push(q); G.assign(S, 0, i, q.id); }
+    while (c.hurt) G.endDay(S);
+    assert.ok(!pl.crew.includes(c.id) && G.idle(S).includes(c), spoil);
+    assert.ok(pl.crew.length <= cap);
+  }
+});
+test('wounded crew in an older save move to the barracks', () => {
+  const { S, i } = squad(2), c = S.crew[0];
+  c.hurt = 2;
+  G.migrate(S); G.migrate(S);
+  assert.ok(!S.sectors[0].plats[i].crew.includes(c.id));
+  assert.deepEqual([G.strikeHeal(S), G.away(S, 0, i)], [2, [c]]);
+  G.restUntilHealed(S);
+  assert.ok(S.sectors[0].plats[i].crew.includes(c.id));
 });

@@ -82,7 +82,7 @@ function drawBoard(s, k) {
       <path class="shadow" d="${oct(37)}" transform="translate(9 14)"/><path class="leg" d="${oct(37)}" transform="translate(0 7)"/>
       <path class="deck ${d === null ? '' : 'd' + d}" d="${oct(37)}"/>${solved ? '' : `<path class="rim" d="${oct(30)}"/>`}`;
     if (solved) {
-      for (let q = 0; q < n; q++) { const m = G.crewById(S, pl.crew[q]); g += `<path class="bed ${m ? (m.hurt ? 'hurt' : 'on') : ''}" d="${arc(q, n)}"/>`; }
+      for (let q = 0; q < n; q++) { const m = G.crewById(S, pl.crew[q]); g += `<path class="bed ${m ? 'on' : ''}" d="${arc(q, n)}"/>`; }
       g += d === null ? `<text class="num" y="13">${n}</text>` : `<g transform="scale(.8)">${ART[d]}</g>`;
     } else g += `<text class="num" y="13">${foggy(i) ? '?' : n}</text>`;
     if (solved && d !== null) {
@@ -126,7 +126,7 @@ function next() {
   if (G.raidDue(S)) return { text: `Your base is under attack at ${G.SECTORS[S.raid.k].name}. You have to defend it before anything else.`, label: 'Defend', act: 'defend' };
   const plats = G.platforms(S), say = (text, label, act, v = '') => ({ text: text + (G.raidSeen(S) ? ` An attack is expected ${soon()}.` : ''), label, act, v });
   if (!s.solved) return say(`Build ${name}: give every platform as many bridges as its number, and join them all into one base.`, view === k && tab === 'base' ? '' : 'Go to the puzzle', 'goSector', k);
-  if (!plats.some(q => q.pl.dept === 0 && q.pl.crew.length)) return say('Your platforms are ready. Select one, make it Strike, and send crew there. Its number is how many it holds.', 'Choose a department', 'goPlat');
+  if (!plats.some(q => q.pl.dept === 0 && q.pl.crew.length) && !G.strikeHeal(S)) return say('Your platforms are ready. Select one, make it Strike, and send crew there. Its number is how many it holds.', 'Choose a department', 'goPlat');
   const open = G.canOpen(S), sector = G.SECTORS[k + 1], post = G.postable(S), spare = G.idle(S).length, power = G.totals(S).power;
   if (open.ok) return say(`You can afford ${sector.name}. It brings more platforms, new crew and the next chapter.`, `Open ${sector.name}`, 'openNext');
   if (post) return say(`${post} crew ${post > 1 ? 'are' : 'is'} waiting in the barracks, doing nothing.`, 'Give them a post', 'post');
@@ -158,9 +158,9 @@ function summary(r, past = false) {
   if (r.recruits.length) got.push(`${plus(r.recruits.length)} recruit${r.recruits.length > 1 ? 's' : ''}`);
   const joined = past ? r.joined || [] : r.recruits.map(id => G.crewById(S, id)).filter(Boolean), open = G.canOpen(S);
   return `<div class="verdict ${r.won ? 'won' : 'lost'}"><h2>${raid ? r.won ? 'Attack repelled' : 'The attack got through' : r.won ? 'Operation complete' : 'Operation failed'}</h2><p>${r.name}${raid ? '' : `, ${story ? 'story' : 'side'} operation`}</p>${got.length ? `<p class="gains">${got.join('<br>')}</p>` : ''}</div>
-    ${past ? '' : `<p>${raid ? r.won ? 'Your base is safe, and everyone at work has learned from it.' : `The platform is out of action for ${G.RULES.raidOut} days. Its crew keep their beds, but it produces nothing until it is repaired. On the board, yellow bridges are the ones you had left.` : r.won ? story ? S.won ? 'The last blockade is broken. You have won the campaign.' : r.finale ? 'That was the last operation of this chapter. The waters ahead are open to you.' : 'That moves the campaign forward. The next story operation needs more side wins first.' : 'This job is finished. A new set of side operations is ready.'
+    ${past ? '' : `<p>${raid ? r.won ? 'Your base is safe, and everyone at work has learned from it.' : `The platform is out of action for ${G.RULES.raidOut} days. It produces nothing until it is repaired. On the board, yellow bridges are the ones you had left.` : r.won ? story ? S.won ? 'The last blockade is broken. You have won the campaign.' : r.finale ? 'That was the last operation of this chapter. The waters ahead are open to you.' : 'That moves the campaign forward. The next story operation needs more side wins first.' : 'This job is finished. A new set of side operations is ready.'
       : `No reward this time.${story ? ' You can try this story operation again, with a new puzzle.' : ' New side operations have arrived.'}${S.mission ? ' On the board, red crosses mark any wrong bridges and yellow bridges are the ones you had left.' : ''}`}</p>`}
-    ${r.hurt.length ? `<p><b>Wounded:</b> ${r.hurt.map(esc).join(', ')}. ${past ? 'Out for' : 'Back in'} ${r.heal} day${r.heal > 1 ? 's' : ''}.</p>` : ''}
+    ${r.hurt.length ? `<p><b>Wounded:</b> ${r.hurt.map(esc).join(', ')}. ${past ? 'Out for' : 'Resting in the barracks for'} ${r.heal} day${r.heal > 1 ? 's' : ''}.</p>` : ''}
     ${r.lost ? `<p>You had no bed for ${r.lost} recruit${r.lost > 1 ? 's' : ''}, so ${r.lost > 1 ? 'they' : 'that one'} paid for passage instead. It’s included in the funds above.</p>` : ''}
     ${joined.length ? `<h3>New recruits</h3><ul class="crew">${crewHead}${joined.map(c => crewRow(c, '<span></span>')).join('')}</ul>${past ? '' : postButton()}` : ''}
     ${r.up?.length ? `<h3>${r.up.length} promotion${r.up.length > 1 ? 's' : ''}</h3><ul class="ups">${r.up.slice(0, 8).map(u => `<li>${icon(u.dept)}<span>${esc(u.name)}</span><b>${G.GRADES[u.grade]} in ${G.DEPTS[u.dept].name}</b></li>`).join('')}</ul>${r.up.length > 8 ? `<p class="muted">And ${r.up.length - 8} more.</p>` : ''}` : ''}
@@ -171,27 +171,27 @@ function summary(r, past = false) {
     <div class="acts"><button ${open.ok ? "" : 'class="go"'} data-k="home" data-do="home">${open.ok ? 'Later' : 'Return to Campaign'}</button></div>`}`;
 }
 
-// One box for each bed: solid for crew at work, red for wounded, hollow for empty.
+// One box for each bed: solid for crew, hollow for empty.
 function boxes(ids, cap) {
-  const hurt = ids.filter(id => G.crewById(S, id).hurt).length;
-  return `<span class="boxes ${cap > 48 ? 'most' : cap > 24 ? 'many' : ''}" aria-hidden="true">${Array.from({ length: cap }, (_, q) => `<i class="${q < ids.length - hurt ? 'on' : q < ids.length ? 'hurt' : ''}"></i>`).join('')}</span>`;
+  return `<span class="boxes ${cap > 48 ? 'most' : cap > 24 ? 'many' : ''}" aria-hidden="true">${Array.from({ length: cap }, (_, q) => `<i class="${q < ids.length ? 'on' : ''}"></i>`).join('')}</span>`;
 }
 // Side wins towards the next story operation.
 const meter = (n, of) => `<span class="meter" role="img" aria-label="${n} of ${of} side wins">${Array.from({ length: of }, (_, q) => `<i class="${n > q ? 'on' : ''}"></i>`).join('')}</span>`;
 const blank = '<span class="blank"></span>';
 
 // What holds some platforms back: empty beds, wounded crew or damage. Nothing if they are making all they can.
-function missing(pls, cap) {
-  const hurt = pls.flatMap(q => q.crew).filter(id => G.crewById(S, id).hurt).length, out = pls.filter(q => q.out).length;
-  const empty = cap > pls.reduce((n, q) => n + q.crew.length, 0);
+function missing(qs) {
+  const hurt = qs.reduce((n, q) => n + Math.min(q.cap - q.pl.crew.length, G.away(S, q.k, q.i).length), 0), out = qs.filter(q => q.pl.out).length;
+  // Beds that would still be empty with the wounded back.
+  const empty = qs.some(q => q.cap > q.pl.crew.length + G.away(S, q.k, q.i).length);
   if (!hurt && !out && !empty) return null;
   return { hurt, out, about: empty ? 'about ' : '', when: empty ? 'when full' : hurt && out ? 'when healed and repaired' : hurt ? 'when healed' : 'when repaired' };
 }
 // The same as small print, with what they would make otherwise.
-function held(pls, cap, value, still = false) {
-  const q = missing(pls, cap);
+function held(qs, value, still = false) {
+  const q = missing(qs);
   if (!q) return '';
-  const why = [q.hurt && `${q.hurt} wounded`, q.out && pls.length > 1 && `${q.out} damaged`].filter(Boolean).join(', ');
+  const why = [q.hurt && `${q.hurt} wounded`, q.out && qs.length > 1 && `${q.out} damaged`].filter(Boolean).join(', ');
   return `<br><small>${why ? `<span class="hurt">${why}</span>` : ''}${still ? 'still ' : q.about}${value} ${q.when}</small>`;
 }
 // What all the sectors make together.
@@ -204,7 +204,7 @@ function whole() {
   const row = (d, name, value) => {
     const q = all.filter(w => w.pl.dept === d), ids = q.flatMap(w => w.pl.crew), cap = q.reduce((n, w) => n + w.cap, 0);
     if (d === null && !q.length) return '';
-    const inner = `${d === null ? blank : icon(d)}<span><b>${name}</b> <small>${q.length ? `${ids.length} of ${cap} crew` : 'No platforms'}</small>${boxes(ids, cap)}</span><span><b>${value}</b>${d === null ? '' : held(q.map(w => w.pl), cap, d === 0 ? full.power : d === 1 ? fullLvl : G.worth(d, full.out[d]), d === 1 && fullLvl === lvl)}</span>`;
+    const inner = `${d === null ? blank : icon(d)}<span><b>${name}</b> <small>${q.length ? `${ids.length} of ${cap} crew` : 'No platforms'}</small>${boxes(ids, cap)}</span><span><b>${value}</b>${d === null ? '' : held(q, d === 0 ? full.power : d === 1 ? fullLvl : G.worth(d, full.out[d]), d === 1 && fullLvl === lvl)}</span>`;
     return `<div>${inner}</div>`;
   };
   const mean = (d, title, text) => `<div>${icon(d)}<span><b>${title}</b><small>${text}</small></span></div>`;
@@ -257,14 +257,14 @@ function platCard() {
   const s = S.sectors[view], pl = s.plats[sel];
   if (!pl) return '';
   const cap = s.p.isl[sel][2], m = G.matching(s, sel), idle = G.idle(S), d = pl.dept, n = pl.crew.length;
-  const hurt = pl.crew.filter(id => G.crewById(S, id).hurt).length, gain = Math.round(G.linkRate(S) * 100);
+  const hurt = G.away(S, view, sel).length, gain = Math.round(G.linkRate(S) * 100);
   if (d !== null) idle.sort((a, b) => b.apt[d] - a.apt[d]);
   return `<div class="card"><div class="split"><h2>${d === null ? 'Empty platform' : G.DEPTS[d].name}</h2><button data-k="shut" data-do="shut">Close</button></div>
     ${boxes(pl.crew, cap)}
     ${pl.out ? `<div class="alarm"><h3>Damaged</h3><p>Repairs take ${pl.out} more day${pl.out > 1 ? 's' : ''}. Until then this platform makes nothing.</p></div>` : ''}
     ${d === null ? `<p>Room for ${cap} crew. Choose a department. The figures show what it would make here when full.</p>` : `<p>${G.DEPTS[d].does}</p>
-    <div class="levels"><div><span>Empty</span><b>0</b></div><div class="now"><span>Now, ${n} of ${cap} crew</span><b>${makes(d, G.output(S, s, sel), s, sel)}</b></div><div><span>Full, ${cap} crew</span><b>${n === cap && !hurt && !pl.out ? '' : 'about '}${makes(d, G.whenFull(S, s, sel), s, sel)}</b></div></div>
-    ${hurt ? `<p>${hurt} of the crew here ${hurt > 1 ? 'are' : 'is'} wounded and making nothing until they heal.</p>` : ''}
+    <div class="levels"><div><span>Empty</span><b>0</b></div><div class="now"><span>Now, ${n} of ${cap} crew</span><b>${makes(d, G.output(S, s, sel), s, sel)}</b></div><div><span>Full, ${cap} crew</span><b>${n + hurt >= cap ? '' : 'about '}${makes(d, G.whenFull(S, s, sel), s, sel)}</b></div></div>
+    ${hurt ? `<p>${hurt} wounded ${hurt > 1 ? 'crew are' : 'crew member is'} resting in the barracks. They come back here when they heal, if there is still a bed.</p>` : ''}
     <p class="muted">${m ? `Includes +${m * gain}% from ${m} bridge${m > 1 ? 's' : ''} to other ${G.DEPTS[d].name} platforms.` : `Make a platform next to this one ${G.DEPTS[d].name} too, and each bridge between them adds ${gain}% to both.`}</p>
     <div class="acts"><button class="go" data-k="fill" data-do="fill" ${idle.length && n < cap ? '' : 'disabled'}>${n === cap ? 'Full' : idle.length ? 'Fill with best fit' : 'No idle crew'}</button><button data-k="manual" data-do="manual" aria-expanded="${manual}">${manual ? 'Hide crew' : 'Choose crew'}</button><button data-k="close" data-do="dept" data-v="">Clear platform</button></div>
     ${manual ? `${n ? `<h3>Stationed here</h3><ul class="crew">${crewHead}${pl.crew.map(id => crewRow(G.crewById(S, id), `<button data-k="u${id}" data-do="out" data-v="${id}">Recall</button>`)).join('')}</ul>` : ''}
@@ -305,7 +305,7 @@ const PANELS = {
     return `${base}${s ? `<h2>${G.SECTORS[view].name} platforms</h2><p class="muted">Each box is a bed. Tap a platform to change its department or crew.</p>
       <div class="plats">${s.plats.map((pl, i) => {
         const d = pl.dept, cap = s.p.isl[i][2];
-        return `<button data-k="p${view}-${i}" data-do="show" data-v="${view}-${i}" aria-pressed="${sel === i}">${d === null ? blank : icon(d)}<span><b>${d === null ? 'No department' : G.DEPTS[d].name}</b> <small>${pl.crew.length} of ${cap} crew</small>${boxes(pl.crew, cap)}</span><span>${d === null ? 'Nothing' : `<b>${pl.out ? 'Damaged' : makes(d, G.output(S, s, i), s, i)}</b>${held([pl], cap, G.platWorth(S, s, i, d, G.whenFull(S, s, i)))}`}</span></button>`;
+        return `<button data-k="p${view}-${i}" data-do="show" data-v="${view}-${i}" aria-pressed="${sel === i}">${d === null ? blank : icon(d)}<span><b>${d === null ? 'No department' : G.DEPTS[d].name}</b> <small>${pl.crew.length} of ${cap} crew</small>${boxes(pl.crew, cap)}</span><span>${d === null ? 'Nothing' : `<b>${pl.out ? 'Damaged' : makes(d, G.output(S, s, i), s, i)}</b>${held([{ pl, cap, k: view, i }], G.platWorth(S, s, i, d, G.whenFull(S, s, i)))}`}</span></button>`;
       }).join('')}</div>` : ''}`;
   },
   crew() {
@@ -505,6 +505,7 @@ const ACT = {
   moveTo: v => {
     const d = v === '' ? null : +v, r = G.transfer(S, [...picked], d), name = d === null ? 'the barracks' : G.DEPTS[d].name;
     msg = r.moved.length ? `${people(r.moved)} moved to ${name}.${r.swapped.length ? ` It was full, so ${people(r.swapped)} swapped out.` : ''}` : r.stuck.length ? '' : `Already in ${name}.`;
+    if (r.resting.length) msg = `${r.moved.length ? `${msg} ` : ''}${people(r.resting)} ${r.resting.length > 1 ? 'have' : 'has'} to heal first.`;
     if (r.stuck.length) msg += ` ${name} has no room for ${r.moved.length ? `the other ${r.stuck.length}` : people(r.stuck)}.`;
     msg = msg.trim();
     picked.clear();

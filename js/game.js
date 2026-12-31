@@ -194,6 +194,7 @@ export function migrate(S) {
   const m = S.mission;
   if (m && !m.raid && m.undos === undefined) { m.undos = undos(S, m.op); m.cap = planLimit(S); }
   S.side = Math.ceil(S.side || 0); // half wins, from when operations could be simulated
+  for (const c of S.crew) if (c.hurt) rest(S, c); // wounded crew used to keep their beds
   if (S.chapters) return S;
   const old = [0, 1, 2, 3, 5, 6, 7, 9, 10, 11], k = Math.floor(S.story / 10), won = S.story % 10;
   S.chapters = SECTORS.map((_, q) => q < k ? { ops: old, need: old.map(() => RULES.sideNeed[q]) } : rollChapter(q, q === k ? old.slice(0, won) : []));
@@ -240,10 +241,27 @@ export const crewById = (S, id) => S.crew.find(c => c.id === id);
 export const platforms = S => S.sectors.flatMap((s, k) => s.solved ? s.plats.map((pl, i) => ({ k, i, s, pl, cap: s.p.isl[i][2] })) : []);
 export const beds = S => platforms(S).reduce((a, q) => a + q.cap, 0);
 export const barracks = S => RULES.barracks + bonus(S, 'barracks');
+// Fit crew without a post.
 export const idle = S => {
   const busy = new Set(platforms(S).flatMap(q => q.pl.crew));
-  return S.crew.filter(c => !busy.has(c.id));
+  return S.crew.filter(c => !busy.has(c.id) && !c.hurt);
 };
+// Wounded crew rest in the barracks, and remember the platform they left in post.
+export const away = (S, k, i) => S.crew.filter(c => c.hurt && c.post && c.post[0] === k && c.post[1] === i && S.sectors[k].plats[i].dept === c.post[2]);
+function rest(S, c) {
+  const q = platforms(S).find(w => w.pl.crew.includes(c.id));
+  if (!q) return;
+  c.post = [q.k, q.i, q.pl.dept];
+  unassign(S, c.id);
+}
+// Healed crew go back to it if it does the same job and still has a free bed.
+function heal(S) {
+  for (const c of S.crew) if (c.hurt && !--c.hurt && c.post) {
+    const [k, i, d] = c.post;
+    delete c.post;
+    if (S.sectors[k]?.plats[i]?.dept === d) assign(S, k, i, c.id);
+  }
+}
 
 // Bridges that lead to a platform of the same department. Double bridges count twice.
 export function matching(s, i, d = s.plats[i].dept) {
@@ -287,9 +305,10 @@ export function platWorth(S, s, i, d, out) {
 }
 
 // What a platform would make with every bed full and nobody wounded, as department d.
-// Empty beds are filled with the best idle crew, then with people of average skill.
+// Empty beds are filled with their own wounded, then the best idle crew, then with people of average skill.
 export function whenFull(S, s, i, d = s.plats[i].dept) {
-  const beds = s.p.isl[i][2], here = s.plats[i].crew.map(id => crewById(S, id).apt[d]);
+  const beds = s.p.isl[i][2], k = S.sectors.indexOf(s);
+  const here = [...s.plats[i].crew.map(id => crewById(S, id)), ...away(S, k, i)].slice(0, beds).map(c => c.apt[d]);
   const spare = idle(S).map(c => c.apt[d]).sort((a, b) => b - a), mean = S.crew.reduce((n, c) => n + c.apt[d], 0) / S.crew.length;
   while (here.length < beds) here.push(spare.length ? spare.shift() : mean);
   return here.reduce((a, b) => a + b, 0) * boost(S, s, i, d);
@@ -305,11 +324,12 @@ export const intel = (S, key) => intelOf(totals(S).out[1], key);
 // Each idle person fills only one bed.
 export function baseWhenFull(S) {
   const pool = idle(S), out = [0, 0, 0, 0, 0];
-  for (const { s, i, pl, cap } of platforms(S)) {
+  for (const { s, k, i, pl, cap } of platforms(S)) {
     const d = pl.dept;
     if (d === null) continue;
-    let sum = pl.crew.reduce((n, id) => n + crewById(S, id).apt[d], 0);
-    for (let n = pl.crew.length; n < cap; n++) {
+    const here = [...pl.crew.map(id => crewById(S, id)), ...away(S, k, i)].slice(0, cap);
+    let sum = here.reduce((n, c) => n + c.apt[d], 0);
+    for (let n = here.length; n < cap; n++) {
       pool.sort((a, b) => b.apt[d] - a.apt[d]);
       sum += pool.length ? pool.shift().apt[d] : S.crew.reduce((a, c) => a + c.apt[d], 0) / S.crew.length;
     }
@@ -336,7 +356,7 @@ export function unassign(S, id) {
 }
 export function assign(S, k, i, id) {
   const s = S.sectors[k], pl = s.plats[i];
-  if (pl.dept === null || pl.crew.length >= s.p.isl[i][2]) return false;
+  if (crewById(S, id)?.hurt || pl.dept === null || pl.crew.length >= s.p.isl[i][2]) return false;
   unassign(S, id);
   pl.crew.push(id);
   return true;
@@ -361,8 +381,9 @@ export const postOf = (S, id) => platforms(S).find(q => q.pl.crew.includes(id)) 
 // When there are none, each newcomer swaps places with the weakest person there.
 // Returns who moved, who was swapped out and who had nowhere to go.
 export function transfer(S, ids, d) {
-  const done = { moved: [], swapped: [], stuck: [] };
-  const movers = ids.map(id => crewById(S, id)).filter(c => c && (d === null ? postOf(S, c.id) : postOf(S, c.id)?.pl.dept !== d));
+  const done = { moved: [], swapped: [], stuck: [], resting: [] };
+  if (d !== null) done.resting = ids.filter(id => crewById(S, id)?.hurt);
+  const movers = ids.map(id => crewById(S, id)).filter(c => c && !c.hurt && (d === null ? postOf(S, c.id) : postOf(S, c.id)?.pl.dept !== d));
   if (d === null) { for (const c of movers) { unassign(S, c.id); done.moved.push(c.id); } return done; }
   const there = platforms(S).filter(q => q.pl.dept === d), keep = new Set(ids);
   const rate = q => (q.pl.out ? 0 : 100) + matching(q.s, q.i);
@@ -430,7 +451,7 @@ export function autoStaff(S) {
   const pairs = [];
   for (const q of spots) {
     const mult = 1 + linkRate(S) * matching(q.s, q.i);
-    for (const c of S.crew) pairs.push([fit(c, q.pl.dept) + mult * 0.5, c.id, q]);
+    for (const c of S.crew) if (!c.hurt) pairs.push([fit(c, q.pl.dept) + mult * 0.5, c.id, q]);
   }
   pairs.sort((a, b) => b[0] - a[0]);
   const placed = new Set();
@@ -497,6 +518,7 @@ function wound(S, n, ids = platforms(S).filter(q => q.pl.dept === 0).flatMap(q =
   while (n-- > 0 && fit.length) {
     const c = fit.splice(Math.floor(Math.random() * fit.length), 1)[0];
     c.hurt = days + 1; // endDay takes one off straight away
+    rest(S, c);
     names.push(c.name);
   }
   return names;
@@ -717,7 +739,7 @@ function buildRaid(S) {
 }
 
 // Days until all of Strike is working again, counting wounds and damaged platforms.
-export const strikeHeal = S => Math.max(0, ...platforms(S).filter(q => q.pl.dept === 0).flatMap(q => [q.pl.out || 0, ...q.pl.crew.map(id => crewById(S, id).hurt)]));
+export const strikeHeal = S => Math.max(0, ...platforms(S).filter(q => q.pl.dept === 0).flatMap(q => [q.pl.out || 0, ...away(S, q.k, q.i).map(c => c.hurt)]));
 export const canLaunchAny = S => [storyOp(S), ...S.ops].some(o => o && canLaunch(S, o));
 export function restUntilHealed(S) { for (let n = strikeHeal(S); n > 0 && !raidDue(S); n--) endDay(S); }
 
@@ -726,7 +748,7 @@ export function endDay(S) {
   S.day++;
   S.funds += t.income;
   S.rp += t.out[2];
-  for (const c of S.crew) if (c.hurt) c.hurt--;
+  heal(S);
   for (const q of platforms(S)) if (q.pl.out) q.pl.out--;
   scheduleRaid(S);
   rollOps(S);
