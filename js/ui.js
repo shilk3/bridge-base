@@ -572,7 +572,7 @@ const ACT = {
     view = q.k; sel = q.i; tab = 'base'; msg = ''; jump = 'card';
   },
   show: v => { [view, sel] = v.split('-').map(Number); undo = []; msg = ''; tab = 'base'; jump = 'card'; },
-  crewOf: v => { if (tab !== 'crew') ACT.tab('crew'); show = v; picked.clear(); msg = ''; },
+  crewOf: v => { if (tab !== 'crew') ACT.tab('crew'); show = show === v ? 'all' : v; picked.clear(); msg = ''; },
   sort: v => { [sortBy, sortUp] = nextSort(sortBy, sortUp, +v); },
   order: v => {
     const place = opOf(squad.v).team[squad.at], own = place.length > 1 ? null : place[0][0];
