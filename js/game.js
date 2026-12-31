@@ -24,7 +24,7 @@ export const RULES = {
   healAt: [6, 25, 60], // Medical output that takes 1, 2 and 3 days off healing
   minPower: 0.75, easiest: 0.2, 
   // Undos in an operation, by power compared with its difficulty. Intel is the number of bridges planned at once: baseIntel, which everyone has, plus what the crew add.
-  undoAt: [[0.75, 1], [1, 3], [1.5, 6]], baseIntel: 1,
+  undoAt: [[0.75, 1], [1, 2], [1.5, 3]], baseIntel: 1,
   choices: 80,
   raidFrom: 2, raidEvery: [3, 5], warn: 1,
   raidDiff: 0.7, raidMoves: 1, raidSteps: [0.75, 1, 1.5], raidOut: 3,
