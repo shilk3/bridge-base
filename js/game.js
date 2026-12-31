@@ -1,5 +1,5 @@
 // Campaign rules: crew, departments, operations, research. No DOM.
-import { addFog, blocked, count, generate, limit, links, reach, status } from './puzzle.js';
+import { addFog, blocked, count, generate, limit, links, reach, rng, status } from './puzzle.js';
 import { CHAPTERS, SIDE } from './story.js';
 
 export const DEPTS = [
@@ -29,6 +29,12 @@ export const RULES = {
   raidFrom: 2, raidEvery: [3, 5], warn: 1,
   raidDiff: 0.7, raidMoves: 1, raidSteps: [0.75, 1, 1.5], raidOut: 3,
   sideMin: 0.45, sideMax: 0.95,
+  // Teams, from the start of the campaign to the end: how many people, and the grade their leader needs. Then the days
+  // they are away, and the experience each brings back from a win in the skill they went for.
+  teamSize: { side: [2, 4], story: [3, 6] }, teamGrade: [3.2, 5.8], awayDays: { side: 2, story: 4 }, teamXp: 3,
+  // Places that need one person with two skills. Story teams get one more from each of these sectors on, counting from 0.
+  // In side teams it is a chance, which grows by this much with every sector.
+  bothFrom: [1, 3, 5], bothChance: 0.12,
 };
 // Rewards and sizes grow with t, the campaign's progress: story wins divided by the ten in each sector, so 0 to 7.
 export const storyReward = (t, finale) => ({ reward: finale ? 3 : 1, cash: Math.round((100 + 150 * t) / 10) * 10 * (finale ? 3 : 1) });
@@ -129,7 +135,7 @@ export function recruit(S) {
   const ceil = 2.2 + tier(S) * 0.35, star = Math.floor(Math.random() * 5);
   const apt = DEPTS.map((_, d) => clamp(Math.round(0.6 + Math.random() * ceil + (d === star ? 1.4 : 0)), 1, 6));
   if (bonus(S, 'talent')) { const top = apt.indexOf(Math.max(...apt)); apt[top] = Math.min(6, apt[top] + bonus(S, 'talent')); }
-  return { id: S.nextId++, name: newName(S.crew.map(c => c.name)), apt, hurt: 0, xp: 0 };
+  return { id: S.nextId++, name: newName(S.crew.map(c => c.name)), apt, hurt: 0, xp: [0, 0, 0, 0, 0] };
 }
 
 const around = (n, spread) => Math.max(1, n - spread + Math.floor(Math.random() * (2 * spread + 1)));
@@ -195,11 +201,22 @@ export function migrate(S) {
   if (m && !m.raid && m.undos === undefined) { m.undos = undos(S, m.op); m.cap = planLimit(S); }
   S.side = Math.ceil(S.side || 0); // half wins, from when operations could be simulated
   for (const c of S.crew) if (c.hurt) rest(S, c); // wounded crew used to keep their beds
-  if (S.chapters) return S;
+  // Experience used to be one number for whatever job they had, and changing jobs used to be free.
+  const posts = new Map(platforms(S).flatMap(q => q.pl.crew.map(id => [id, q.pl.dept])));
+  for (const c of S.crew) if (!Array.isArray(c.xp)) {
+    const d = posts.get(c.id) ?? c.post?.[2] ?? c.apt.indexOf(Math.max(...c.apt));
+    c.xp = c.apt.map((_, i) => i === d ? c.xp || 0 : 0);
+    if (posts.has(c.id)) c.job = d;
+  }
+  if (!S.chapters) rollChapters(S);
+  // Operations used to need no team.
+  if (S.ops.some(o => !o.team)) { for (const o of S.ops) o.team ||= rollTeam(o.kind, tier(S)); ease(S); }
+  return S;
+}
+function rollChapters(S) {
   const old = [0, 1, 2, 3, 5, 6, 7, 9, 10, 11], k = Math.floor(S.story / 10), won = S.story % 10;
   S.chapters = SECTORS.map((_, q) => q < k ? { ops: old, need: old.map(() => RULES.sideNeed[q]) } : rollChapter(q, q === k ? old.slice(0, won) : []));
   if (S.chapters[k]) S.chapters[k].need[won] = RULES.sideNeed[k];
-  return S;
 }
 
 export function canOpen(S) {
@@ -241,22 +258,28 @@ export const crewById = (S, id) => S.crew.find(c => c.id === id);
 export const platforms = S => S.sectors.flatMap((s, k) => s.solved ? s.plats.map((pl, i) => ({ k, i, s, pl, cap: s.p.isl[i][2] })) : []);
 export const beds = S => platforms(S).reduce((a, q) => a + q.cap, 0);
 export const barracks = S => RULES.barracks + bonus(S, 'barracks');
-// Fit crew without a post.
+// Neither wounded nor away on an operation.
+export const ready = c => !c.hurt && !c.out;
+// Someone who changes department makes nothing until they have spent a day there. A first job needs no settling in.
+export const settling = (c, d) => c.job !== undefined && c.job !== d;
+// Crew without a post who are ready for one.
 export const idle = S => {
   const busy = new Set(platforms(S).flatMap(q => q.pl.crew));
-  return S.crew.filter(c => !busy.has(c.id) && !c.hurt);
+  return S.crew.filter(c => !busy.has(c.id) && ready(c));
 };
-// Wounded crew rest in the barracks, and remember the platform they left in post.
-export const away = (S, k, i) => S.crew.filter(c => c.hurt && c.post && c.post[0] === k && c.post[1] === i && S.sectors[k].plats[i].dept === c.post[2]);
+// Wounded crew and teams give up their beds, and remember the platform they left in post.
+export const away = (S, k, i) => S.crew.filter(c => !ready(c) && c.post && c.post[0] === k && c.post[1] === i && S.sectors[k].plats[i].dept === c.post[2]);
 function rest(S, c) {
   const q = platforms(S).find(w => w.pl.crew.includes(c.id));
   if (!q) return;
   c.post = [q.k, q.i, q.pl.dept];
   unassign(S, c.id);
 }
-// Healed crew go back to it if it does the same job and still has a free bed.
-function heal(S) {
-  for (const c of S.crew) if (c.hurt && !--c.hurt && c.post) {
+// They go back to it if it does the same job and still has a free bed. Wounds start to heal once a team is home.
+function comeBack(S) {
+  for (const c of S.crew) if (!ready(c)) {
+    if (c.out) c.out--; else c.hurt--;
+    if (!ready(c) || !c.post) continue;
     const [k, i, d] = c.post;
     delete c.post;
     if (S.sectors[k]?.plats[i]?.dept === d) assign(S, k, i, c.id);
@@ -277,7 +300,7 @@ const boost = (S, s, i, d) => (1 + linkRate(S) * matching(s, i, d)) * (1 + bonus
 export function output(S, s, i) {
   const pl = s.plats[i];
   if (pl.dept === null || pl.out) return 0;
-  const raw = pl.crew.reduce((n, id) => { const c = crewById(S, id); return n + (c && !c.hurt ? c.apt[pl.dept] : 0); }, 0);
+  const raw = pl.crew.reduce((n, id) => { const c = crewById(S, id); return n + (c && ready(c) && !settling(c, pl.dept) ? c.apt[pl.dept] : 0); }, 0);
   return raw * boost(S, s, i, pl.dept);
 }
 
@@ -304,8 +327,8 @@ export function platWorth(S, s, i, d, out) {
   return out > 0 ? Math.floor(intelAt(all) * out / all * 10 + 1e-6) / 10 : 0;
 }
 
-// What a platform would make with every bed full and nobody wounded, as department d.
-// Empty beds are filled with their own wounded, then the best idle crew, then with people of average skill.
+// What a platform would make with every bed full and everyone settled in, as department d.
+// Empty beds are filled with their own wounded and absent crew, then the best idle crew, then with people of average skill.
 export function whenFull(S, s, i, d = s.plats[i].dept) {
   const beds = s.p.isl[i][2], k = S.sectors.indexOf(s);
   const here = [...s.plats[i].crew.map(id => crewById(S, id)), ...away(S, k, i)].slice(0, beds).map(c => c.apt[d]);
@@ -356,7 +379,7 @@ export function unassign(S, id) {
 }
 export function assign(S, k, i, id) {
   const s = S.sectors[k], pl = s.plats[i];
-  if (crewById(S, id)?.hurt || pl.dept === null || pl.crew.length >= s.p.isl[i][2]) return false;
+  if (!ready(crewById(S, id)) || pl.dept === null || pl.crew.length >= s.p.isl[i][2]) return false;
   unassign(S, id);
   pl.crew.push(id);
   return true;
@@ -382,8 +405,8 @@ export const postOf = (S, id) => platforms(S).find(q => q.pl.crew.includes(id)) 
 // Returns who moved, who was swapped out and who had nowhere to go.
 export function transfer(S, ids, d) {
   const done = { moved: [], swapped: [], stuck: [], resting: [] };
-  if (d !== null) done.resting = ids.filter(id => crewById(S, id)?.hurt);
-  const movers = ids.map(id => crewById(S, id)).filter(c => c && !c.hurt && (d === null ? postOf(S, c.id) : postOf(S, c.id)?.pl.dept !== d));
+  if (d !== null) done.resting = ids.filter(id => !ready(crewById(S, id)));
+  const movers = ids.map(id => crewById(S, id)).filter(c => c && ready(c) && (d === null ? postOf(S, c.id) : postOf(S, c.id)?.pl.dept !== d));
   if (d === null) { for (const c of movers) { unassign(S, c.id); done.moved.push(c.id); } return done; }
   const there = platforms(S).filter(q => q.pl.dept === d), keep = new Set(ids);
   const rate = q => (q.pl.out ? 0 : 100) + matching(q.s, q.i);
@@ -398,29 +421,6 @@ export function transfer(S, ids, d) {
     done.moved.push(c.id); done.swapped.push(weak.c.id);
   }
   return done;
-}
-
-// When power is too low to launch, the fewest crew to move into empty Strike beds to fix it.
-// Returns null when that isn't the problem or wouldn't help.
-export function reinforcement(S) {
-  const next = storyOp(S), story = next && !next.locked ? next : null, op = story || [...S.ops].sort((a, b) => a.diff - b.diff)[0];
-  if (S.mission || canLaunch(S, op) || (!story && canLaunchAny(S))) return null;
-  const T = structuredClone(S), moves = [], before = totals(S).power;
-  const spots = platforms(T).filter(q => q.pl.dept === 0 && !q.pl.out).sort((a, b) => matching(b.s, b.i) - matching(a.s, a.i));
-  const busy = new Map(platforms(T).flatMap(q => q.pl.crew.map(id => [id, q.pl.dept])));
-  const free = T.crew.filter(c => !c.hurt && busy.get(c.id) !== 0).sort((a, b) => b.apt[0] - a.apt[0]);
-  for (const q of spots) while (q.pl.crew.length < q.cap && free.length && !canLaunch(T, op)) {
-    const c = free.shift();
-    assign(T, q.k, q.i, c.id);
-    moves.push([q.k, q.i, c.id]);
-  }
-  const power = totals(T).power;
-  return power > before ? { moves, power, op, need: Math.ceil(op.diff * RULES.minPower), enough: canLaunch(T, op) } : null;
-}
-export function reinforce(S) {
-  const r = reinforcement(S);
-  r?.moves.forEach(([k, i, id]) => assign(S, k, i, id));
-  return r;
 }
 
 // Crew without a post who could fill an empty bed right now, without moving anyone else.
@@ -444,14 +444,14 @@ export function steps(S) {
   return list;
 }
 
-// Empty every platform, then place everyone where they are most useful.
+// Empty every platform, then place everyone where they are most useful. Only for the tests: the game leaves this to the player.
 export function autoStaff(S) {
   const all = platforms(S).filter(q => q.pl.dept !== null), spots = all.filter(q => !q.pl.out);
   all.forEach(q => { q.pl.crew = []; });
   const pairs = [];
   for (const q of spots) {
     const mult = 1 + linkRate(S) * matching(q.s, q.i);
-    for (const c of S.crew) if (!c.hurt) pairs.push([fit(c, q.pl.dept) + mult * 0.5, c.id, q]);
+    for (const c of S.crew) if (ready(c)) pairs.push([fit(c, q.pl.dept) + mult * 0.5, c.id, q]);
   }
   pairs.sort((a, b) => b[0] - a[0]);
   const placed = new Set();
@@ -480,12 +480,63 @@ export function rollOps(S) {
     used.push(name);
     const fog = Math.random() < fogs, rich = Math.random() < good, [lo, hi] = RULES.fogHide;
     const pay = (fog ? RULES.fogPay : 1) * (rich ? RULES.goodPay : 1), reward = sideReward(kind, n, f);
-    return { kind, name, good: rich, diff: Math.round(base * f), reward: kind === 'crew' ? reward + fog + rich : Math.round(reward * pay), n: sideSize(n, f), fog: fog ? lo + (hi - lo) * Math.random() : 0 };
+    return { kind, name, good: rich, diff: Math.round(base * f), reward: kind === 'crew' ? reward + fog + rich : Math.round(reward * pay), n: sideSize(n, f), team: rollTeam(kind, n, f), fog: fog ? lo + (hi - lo) * Math.random() : 0 };
   });
   S.recent = used.slice(-24);
-  // Never leave a working base with nothing it can launch: ease the recruiting job if need be.
-  const power = totals(S).power;
-  if (power && !canLaunchAny(S)) S.ops[1].diff = Math.max(Math.round(base * RULES.easiest), Math.min(S.ops[1].diff, Math.floor(power / RULES.minPower)));
+  ease(S);
+}
+// Never leave a working base with nothing it can launch: ease the recruiting job if need be.
+function ease(S) {
+  const power = totals(S).power, op = S.ops[1], free = S.crew.filter(ready);
+  if (!power || !op || !free.length || canLaunchAny(S)) return;
+  if (!strong(S, op)) op.diff = Math.max(Math.round(now(S).diff * RULES.easiest), Math.min(op.diff, Math.floor(power / RULES.minPower)));
+  if (!pickTeam(S, op)) { const c = pick(free), g = Math.max(...c.apt); op.team = [[[c.apt.indexOf(g), g]]]; }
+}
+
+// Teams. Each place on one is a list of [department, grade] that the same person has to have.
+const LEADS = { funds: 3, crew: 4, rp: 2 }; // the skill each kind of side operation is led by
+export function rollTeam(kind, t, f = 0.7, rand = Math.random) {
+  const story = kind === 'story', along = ([a, b]) => a + (b - a) * Math.min(1, t / SECTORS.length);
+  const any = () => Math.floor(rand() * DEPTS.length), least = 2;
+  const top = clamp(Math.round(along(RULES.teamGrade) + (f - 0.7) * 2), least, 6);
+  const both = story ? RULES.bothFrom.filter(k => t >= k).length : +(t >= RULES.bothFrom[0] && rand() < RULES.bothChance * t);
+  return Array.from({ length: Math.round(along(RULES.teamSize[story ? 'story' : 'side'])) }, (_, n) => {
+    // The leader, then someone from Strike, then anyone.
+    const d = n === 1 ? 0 : (!n && LEADS[kind]) || any(), g = n ? Math.max(least, top - Math.floor(rand() * 2)) : top;
+    return n < both ? [[d, g], [(d + 1 + Math.floor(rand() * 4)) % 5, Math.max(least, g - 1)]] : [[d, g]];
+  });
+}
+// Story teams are settled when the campaign begins, so they can be planned for.
+const storyTeam = (S, k, i) => rollTeam('story', k + i / S.chapters[k].ops.length, i === S.chapters[k].ops.length - 1 ? 0.95 : 0.7, rng(S.seed + k * 613 + i * 7193 + 1));
+export const laterOps = S => {
+  const { k, i, of } = stage(S);
+  return Array.from({ length: Math.max(0, (of || 0) - i - 1) }, (_, n) => ({ name: CHAPTERS[k].ops[S.chapters[k].ops[i + 1 + n]][0], team: storyTeam(S, k, i + 1 + n) }));
+};
+export const meets = (c, place) => place.every(([d, g]) => c.apt[d] >= g);
+export const awayFor = op => RULES.awayDays[op.kind === 'story' ? 'story' : 'side'];
+// A team for the operation from the crew who are ready, best suited first, or null if there isn't one.
+export function pickTeam(S, op) {
+  const team = op.team || [], free = S.crew.filter(ready), who = new Map();
+  const seat = (n, seen) => {
+    for (const c of free) if (meets(c, team[n]) && !seen.has(c.id)) {
+      seen.add(c.id);
+      if (!who.has(c.id) || seat(who.get(c.id), seen)) { who.set(c.id, n); return true; }
+    }
+    return false;
+  };
+  if (!team.every((_, n) => seat(n, new Set()))) return null;
+  const ids = [];
+  who.forEach((n, id) => { ids[n] = id; });
+  return ids;
+}
+const fits = (S, op, ids) => { const team = op.team || []; return ids.length === team.length && new Set(ids).size === ids.length && ids.every((id, n) => { const c = crewById(S, id); return c && ready(c) && meets(c, team[n]); }); };
+// What the base would make with these people away.
+export function without(S, ids) {
+  const gone = S.crew.filter(c => ids.includes(c.id) && !c.out);
+  gone.forEach(c => { c.out = 1; });
+  const t = totals(S);
+  gone.forEach(c => { delete c.out; });
+  return { power: t.power, intel: intelFrom(t.out[1]), study: t.out[2], income: t.income, healing: t.out[4] };
 }
 
 // The next story operation, once its sector is built. locked is how many side wins it still needs.
@@ -493,10 +544,12 @@ export const storyNeed = S => { const { k, i } = now(S); return S.chapters[k].ne
 export function storyOp(S) {
   const o = now(S);
   if (!stage(S).of || !S.sectors[o.k]?.solved) return null;
-  return { kind: 'story', ...o, ...storyReward(tier(S), o.finale), n: storySize(tier(S), o.finale), locked: Math.max(0, storyNeed(S) - S.side) };
+  return { kind: 'story', ...o, team: storyTeam(S, o.k, o.i), ...storyReward(tier(S), o.finale), n: storySize(tier(S), o.finale), locked: Math.max(0, storyNeed(S) - S.side) };
 }
 
-export const canLaunch = (S, op) => !op.locked && totals(S).power >= op.diff * RULES.minPower;
+// Unlocked, and the base has the power for it. Launching also takes a team.
+export const strong = (S, op) => !op.locked && totals(S).power >= op.diff * RULES.minPower;
+export const canLaunch = (S, op) => strong(S, op) && !!pickTeam(S, op);
 // Planned bridges the player may take back during an operation, and how many they can have planned at once.
 export const undos = (S, op) => RULES.undoAt.reduce((n, [r, v]) => totals(S).power >= op.diff * r ? v : n, RULES.undoAt[0][1]) + bonus(S, 'undos');
 export const intelFrom = out => RULES.baseIntel + intelLevel(out);
@@ -517,30 +570,36 @@ function wound(S, n, ids = platforms(S).filter(q => q.pl.dept === 0).flatMap(q =
   const days = totals(S).heal;
   while (n-- > 0 && fit.length) {
     const c = fit.splice(Math.floor(Math.random() * fit.length), 1)[0];
-    c.hurt = days + 1; // endDay takes one off straight away
+    c.hurt = days + !c.out; // endDay takes one off straight away, but not while they are away
     rest(S, c);
     names.push(c.name);
   }
   return names;
 }
 
-// Everyone at work gains experience from a win. Enough of it raises their grade in the job they are doing.
-function train(S) {
-  const up = [];
+// Everyone at work gains experience from a win, in the job they are doing, and the team in the skills they went for.
+// Enough of it raises their grade.
+function train(S, op, team) {
+  const up = [], learn = (c, d, n) => {
+    if (c.apt[d] >= 6) return;
+    c.xp[d] += n * (1 + bonus(S, 'train'));
+    if (c.xp[d] >= RULES.grow[c.apt[d]]) { c.xp[d] = 0; c.apt[d]++; up.push({ name: c.name, dept: d, grade: c.apt[d] }); }
+  };
+  team.forEach((id, n) => op.team[n].forEach(([d]) => learn(crewById(S, id), d, RULES.teamXp)));
   for (const q of platforms(S)) if (q.pl.dept !== null && !q.pl.out) for (const id of q.pl.crew) {
-    const c = crewById(S, id), d = q.pl.dept;
-    if (c.hurt || c.apt[d] >= 6) continue;
-    c.xp += 1 + bonus(S, 'train');
-    if (c.xp >= RULES.grow[c.apt[d]]) { c.xp = 0; c.apt[d]++; up.push({ name: c.name, dept: d, grade: c.apt[d] }); }
+    const c = crewById(S, id);
+    if (ready(c) && !settling(c, q.pl.dept)) learn(c, q.pl.dept, 1);
   }
   return up;
 }
 
-// Settle an operation.
+// Settle an operation. team is who went, one for each place in op.team.
 export const passage = t => Math.round(RULES.passage * (1 + t) / 10) * 10;
-export function finishOp(S, op, won) {
+export function finishOp(S, op, won, team = []) {
   const count = () => ({ Power: totals(S).power, Intel: planLimit(S), Research: S.rp, Funds: S.funds, Crew: S.crew.length });
   const r = { won, name: op.name, kind: op.kind, finale: !!op.finale, day: S.day, before: count(), cash: 0, rp: 0, recruits: [], lost: 0, hurt: [], up: [] };
+  for (const id of team) { const c = crewById(S, id); rest(S, c); c.out = awayFor(op) + 1; } // endDay takes one off straight away
+  r.team = team.map(id => crewById(S, id).name); r.away = awayFor(op);
   let text;
   if (won) {
     const gains = [];
@@ -557,7 +616,7 @@ export function finishOp(S, op, won) {
     if (r.cash) gains.push(`${r.cash} funds`);
     if (r.rp) gains.push(`${r.rp} research`);
     if (got) gains.push(`${got} recruit${got > 1 ? 's' : ''}`);
-    r.up = train(S);
+    r.up = train(S, op, team);
     if (op.kind === 'story') { S.story++; S.side = 0; if (!stage(S).of) S.won = true; }
     else if (op.kind !== 'raid') S.side++;
     text = `${op.name}: success. You gained ${gains.join(' and ')}.`;
@@ -567,7 +626,7 @@ export function finishOp(S, op, won) {
     pl.out = RULES.raidOut + 1; // endDay takes one off straight away
     text = `${op.name}: the attack got through. The platform is out of action for ${RULES.raidOut} days.${hurt.length ? ` Wounded: ${hurt.join(', ')}.` : ''}`;
   } else {
-    const hurt = r.hurt = wound(S, 1 + Math.min(2, Math.floor(tier(S) / 2)) - bonus(S, 'safe'));
+    const hurt = r.hurt = wound(S, 1 + Math.min(2, Math.floor(tier(S) / 2)) - bonus(S, 'safe'), team.length ? team : undefined);
     text = `${op.name}: failed.${hurt.length ? ` Wounded: ${hurt.join(', ')}.` : ' Everyone got back unhurt.'}`;
   }
   if (op.kind === 'raid') S.raid = null;
@@ -581,11 +640,11 @@ export function finishOp(S, op, won) {
 }
 
 
-// Launch an operation as a puzzle. plan maps gaps to bridges the player means to add; no holds their notes.
-export function startOp(S, op) {
-  if (S.mission || raidDue(S) || !canLaunch(S, op)) return false;
+// Launch an operation as a puzzle, with a team of one person for each place. plan maps gaps to bridges the player means to add; no holds their notes.
+export function startOp(S, op, team = []) {
+  if (S.mission || raidDue(S) || !strong(S, op) || !fits(S, op, team)) return false;
   const p = puzzleOf(op.n, Math.floor(Math.random() * 1e9), op.fog);
-  S.mission = { op, p, vals: p.edges.map(() => 0), no: [], plan: {}, undos: undos(S, op), cap: planLimit(S), hot: null, why: '', over: null };
+  S.mission = { op, team, p, vals: p.edges.map(() => 0), no: [], plan: {}, undos: undos(S, op), cap: planLimit(S), hot: null, why: '', over: null };
   return true;
 }
 
@@ -659,7 +718,7 @@ function close(S, won) {
   const m = S.mission;
   m.plan = {};
   m.order = [];
-  m.over = finishOp(S, m.op, won);
+  m.over = finishOp(S, m.op, won, m.team);
   return m.over;
 }
 
@@ -738,17 +797,18 @@ function buildRaid(S) {
   return { misses: 0 };
 }
 
-// Days until all of Strike is working again, counting wounds and damaged platforms.
-export const strikeHeal = S => Math.max(0, ...platforms(S).filter(q => q.pl.dept === 0).flatMap(q => [q.pl.out || 0, ...away(S, q.k, q.i).map(c => c.hurt)]));
+// Days until all of Strike is working again, counting teams, wounds and damaged platforms.
+export const strikeHeal = S => Math.max(0, ...platforms(S).filter(q => q.pl.dept === 0).flatMap(q => [q.pl.out || 0, ...away(S, q.k, q.i).map(c => (c.out || 0) + c.hurt)]));
 export const canLaunchAny = S => [storyOp(S), ...S.ops].some(o => o && canLaunch(S, o));
 export function restUntilHealed(S) { for (let n = strikeHeal(S); n > 0 && !raidDue(S); n--) endDay(S); }
 
 export function endDay(S) {
   const t = totals(S);
+  for (const q of platforms(S)) for (const id of q.pl.crew) crewById(S, id).job = q.pl.dept;
   S.day++;
   S.funds += t.income;
   S.rp += t.out[2];
-  heal(S);
+  comeBack(S);
   for (const q of platforms(S)) if (q.pl.out) q.pl.out--;
   scheduleRaid(S);
   rollOps(S);

@@ -183,19 +183,6 @@ test('planning never overfills a platform or crosses another planned bridge', ()
     }
   }
 });
-test('moving crew to Strike fixes low power with as few people as possible', () => {
-  const S = built(), big = S.sectors[0].p.isl.reduce((b, q, i, a) => q[2] > a[b][2] ? i : b, 0);
-  G.setDept(S, 0, big, 0);
-  S.crew.forEach(c => { c.apt[0] = 6; });
-  S.side = 99;
-  const need = Math.ceil(G.storyOp(S).diff * G.RULES.minPower / 6), r = G.reinforcement(S);
-  assert.ok(r.enough);
-  assert.equal(r.moves.length, need); // 6 each
-  assert.equal(G.totals(S).power, 0, 'only a preview');
-  G.reinforce(S);
-  assert.equal(G.totals(S).power, r.power);
-  assert.equal(G.reinforcement(S), null);
-});
 test('the report matches what changed', () => {
   const { S, op } = mission(0.8), { funds, rp } = S, crew = S.crew.length, r = solve(S);
   assert.equal(S.mission.over, r);
@@ -212,13 +199,13 @@ test('story operations unlock with side wins, and a full chapter unlocks the nex
   for (let i = 0; i < size; i++) {
     const need = G.storyNeed(S);
     assert.equal(G.storyOp(S).locked, need);
-    assert.equal(G.canLaunch(S, { ...G.storyOp(S), diff: 0.1 }), false);
+    assert.equal(G.canLaunch(S, { ...G.storyOp(S), diff: 0.1, team: [] }), false);
     G.finishOp(S, job, true);
     G.finishOp(S, job, false);
     assert.equal(G.storyOp(S).locked, need - 1);
     while (G.storyOp(S).locked) G.finishOp(S, job, true);
     S.crew[0].hurt = 0; G.assign(S, 0, 0, S.crew[0].id); // the failed job wounded the only fighter
-    assert.ok(G.canLaunch(S, { ...G.storyOp(S), diff: 0.1 }));
+    assert.ok(G.canLaunch(S, { ...G.storyOp(S), diff: 0.1, team: [] }));
     const r = G.finishOp(S, G.storyOp(S), true);
     assert.equal(r.finale, i === size - 1);
   }
@@ -248,7 +235,7 @@ test('winning teaches everyone at work, and enough of it raises a grade', () => 
   G.finishOp(S, job, false);
   assert.equal(a.apt[2], 1);
   assert.deepEqual(G.finishOp(S, job, true).up, [{ name: a.name, dept: 2, grade: 2 }]);
-  assert.deepEqual([a.apt[2], a.xp, b.xp, c.xp], [2, 0, 0, 0]);
+  assert.deepEqual([a.apt[2], ...[a, b, c].map(q => Math.max(...q.xp))], [2, 0, 0, 0]);
 });
 test('recruits with no room pay for passage', () => {
   const S = built();
@@ -640,4 +627,98 @@ test('wounded crew in an older save move to the barracks', () => {
   assert.deepEqual([G.strikeHeal(S), G.away(S, 0, i)], [2, [c]]);
   G.restUntilHealed(S);
   assert.ok(S.sectors[0].plats[i].crew.includes(c.id));
+});
+
+// A base with ten all-round crew at work, two each in every department, and one job for them.
+const crewed = (team, kind = 'funds') => {
+  const S = built(), s = S.sectors[0], big = [0, 1, 2, 3, 4];
+  s.p.isl.forEach(q => { q[2] = 3; });
+  while (S.crew.length < 10) S.crew.push(G.recruit(S));
+  S.crew.forEach(c => { c.apt = [3, 3, 3, 3, 3]; });
+  for (let d = 0; d < 5; d++) { G.setDept(S, 0, big[d], d); for (const c of S.crew.slice(2 * d, 2 * d + 2)) assert.ok(G.assign(S, 0, big[d], c.id)); }
+  G.endDay(S);
+  return { S, big, ids: S.crew.map(c => c.id), op: { kind, name: 'Test', reward: 10, n: 10, diff: 1, team } };
+};
+test('a team has to have the right people, all different and all ready', () => {
+  const { S, op, ids } = crewed([[[2, 4]], [[0, 3], [4, 4]]]), [a, b, c] = ids;
+  assert.equal(G.pickTeam(S, op), null);
+  assert.equal(G.canLaunch(S, op), false);
+  Object.assign(G.crewById(S, a), { apt: [3, 1, 4, 1, 4] });
+  assert.equal(G.pickTeam(S, op), null, 'one person cannot fill two places');
+  G.crewById(S, b).apt[2] = 4;
+  assert.deepEqual(G.pickTeam(S, op), [b, a]);
+  for (const bad of [[], [b], [a, b], [a, a], [b, c], [b, a, c], [b, 999]]) assert.equal(G.startOp(S, op, bad), false);
+  G.crewById(S, a).out = 1;
+  assert.equal(G.startOp(S, op, [b, a]), false);
+  delete G.crewById(S, a).out;
+  assert.ok(G.startOp(S, op, [b, a]));
+});
+test('a team leaves its posts, makes nothing while away, and comes back to them', () => {
+  for (const [kind, days] of [['funds', 2], ['story', 4]]) for (const won of [true, false]) {
+    const { S, op, ids, big } = crewed([[[2, 3]], [[0, 3]]], kind), team = [ids[4], ids[0]], before = G.totals(S).out, expect = G.without(S, team);
+    const r = G.finishOp(S, op, won, team), away = team.map(id => G.crewById(S, id));
+    assert.deepEqual(away.map(c => c.out), [days, days]);
+    assert.deepEqual([G.totals(S).power, r.study], [expect.power, expect.study]);
+    assert.deepEqual([G.totals(S).out[0], G.totals(S).out[2]], [before[0] / 2, before[2] / 2]);
+    assert.ok(!G.idle(S).some(c => team.includes(c.id)) && !G.assign(S, 0, big[0], team[0]));
+    for (let d = 0; d < days; d++) G.endDay(S);
+    assert.ok(away.every(c => !c.out));
+    const hurt = away.filter(c => c.hurt);
+    assert.equal(hurt.length, won ? 0 : 1);
+    if (!won) { assert.ok(!S.crew.some(c => c.hurt && !team.includes(c.id))); assert.equal(hurt[0].hurt, r.heal); for (let d = 0; d < r.heal; d++) G.endDay(S); }
+    assert.deepEqual(G.totals(S).out, before);
+  }
+});
+test('looking at what a team would cost changes nothing', () => {
+  const { S, ids } = crewed([]), was = JSON.stringify(S);
+  assert.ok(G.without(S, ids.slice(0, 2)).power < G.totals(S).power);
+  assert.equal(JSON.stringify(S), was);
+});
+test('changing department costs a day, but not a first job, a change of mind or a move within one', () => {
+  const { S, big, ids } = crewed([]), s = S.sectors[0], [a] = ids, lab = () => G.output(S, s, big[2]), full = lab();
+  G.assign(S, 0, big[2], a);
+  assert.equal(lab(), full);
+  G.assign(S, 0, big[0], a);
+  assert.equal(G.settling(G.crewById(S, a), 0), false, 'back the same day');
+  G.assign(S, 0, big[2], a); G.endDay(S);
+  assert.equal(lab(), full * 1.5);
+  const c = G.recruit(S); S.crew.push(c); G.unassign(S, ids[9]);
+  G.assign(S, 0, big[4], c.id);
+  assert.equal(G.settling(c, 4), false, 'first job');
+  G.setDept(S, 0, big[1], 3);
+  assert.equal(G.output(S, s, big[1]), 0, 'a platform that changes takes its crew with it');
+  const xp = G.crewById(S, ids[2]).xp[3];
+  G.finishOp(S, { kind: 'funds', name: 'Test', reward: 1, diff: 1 }, true);
+  assert.equal(G.crewById(S, ids[2]).xp[3], xp);
+});
+test('a win teaches the team the skills they went for, and keeps other experience', () => {
+  const { S, op, ids } = crewed([[[2, 3], [4, 3]]]), c = G.crewById(S, ids[0]);
+  c.xp = [5, 0, G.RULES.grow[3] - G.RULES.teamXp, 0, 0];
+  const r = G.finishOp(S, op, true, [c.id]);
+  assert.deepEqual([c.apt[2], c.xp], [4, [5, 0, 0, 0, G.RULES.teamXp]]);
+  assert.ok(r.up.some(u => u.name === c.name && u.dept === 2));
+});
+test('teams get bigger and better, and story teams never change', () => {
+  const S = G.newGame(11);
+  const first = G.laterOps(S), top = t => Math.max(...G.rollTeam('story', t, 0.7).flat().map(q => q[1]));
+  assert.deepEqual(G.laterOps(S), first);
+  assert.deepEqual([G.rollTeam('funds', 0).length, G.rollTeam('funds', 6.9).length, G.rollTeam('story', 0).length, G.rollTeam('story', 6.9).length], [2, 4, 3, 6]);
+  assert.deepEqual([top(0), top(6.9)], [3, 6]);
+  assert.equal(first.length, S.chapters[0].ops.length - 1);
+  for (let k = 0; k < 7; k++) for (const o of (S.story = G.before(S, k), G.laterOps(S))) {
+    assert.equal(o.team.filter(p => p.length === 2).length, G.RULES.bothFrom.filter(f => k >= f).length);
+    for (const p of o.team) { assert.ok(p.every(([d, g]) => d >= 0 && d < 5 && g >= 2 && g <= 6)); assert.equal(new Set(p.map(q => q[0])).size, p.length); }
+  }
+  const next = first[0]; S.story = 1; S.sectors[0].solved = true;
+  assert.deepEqual(G.storyOp(S).team, next.team);
+});
+test('a save from before teams still works', () => {
+  const S = built(); G.setDept(S, 0, 0, 0); G.setDept(S, 0, 1, 2);
+  S.crew[0].apt[0] = 4; G.assign(S, 0, 0, S.crew[0].id); G.assign(S, 0, 1, S.crew[1].id);
+  S.crew.forEach((c, i) => { c.xp = i; delete c.job; }); S.ops.forEach(o => { delete o.team; });
+  G.migrate(S);
+  assert.deepEqual(S.crew[1].xp, [0, 0, 1, 0, 0]);
+  assert.ok(S.ops.every(o => o.team.length) && G.canLaunchAny(S));
+  assert.equal(G.totals(S).out[0], 4);
+  const same = JSON.stringify(S); G.migrate(S); assert.equal(JSON.stringify(S), same);
 });

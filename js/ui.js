@@ -11,6 +11,7 @@ const C = 100, mid = v => v * C + C / 2;
 let S, view = 0, tab = 'ops', sel = null, manual = false, msg = '', undo = [], confirmNew = false, confirmQuit = false, jump = '';
 let old = null, older = false, logY = 0; // the old report being read, whether all are listed, and where the list was
 let show = 'all', sortBy = null, picked = new Set(); // the Crew screen: who is listed, in what order, and who is selected
+let squad = null, later = false; // the team being chosen: { v: which operation, ids: who, at: the place being filled }
 let moving = false, moveNote = '', codeShown = '', incoming = null; // moving a save, in the menu
 
 const current = () => S.mission || S.sectors[view];
@@ -113,41 +114,45 @@ function goal() {
   if (m) return { text: `${m.op.name}: one wrong bridge and it fails.` };
   const step = next();
   // The Campaign screen has its own buttons for these.
-  if (tab === 'ops' && ['defend', 'openNext', 'post', 'strike', 'heal', 'goOps'].includes(step.act)) step.label = '';
+  if (tab === 'ops' && ['defend', 'openNext', 'post', 'heal', 'goOps'].includes(step.act)) step.label = '';
   return step;
 }
 const soon = () => { const n = S.raid.day - S.day; return n === 1 ? 'tomorrow' : `in ${n} days`; };
 
+// Guidance lasts for the first sector. After that only attacks are announced.
+const guiding = () => S.sectors.length === 1 && !S.won;
 // What to do now: a sentence or two, and a button that goes there.
 const wins = n => `${Math.ceil(n)} more side operation${n > 1 ? 's' : ''}`;
 function next() {
   const k = S.sectors.length - 1, s = S.sectors[k], name = G.SECTORS[k].name, op = G.storyOp(S);
-  if (S.won) return { text: 'The strait is open. You won the campaign, and your base is yours to keep running.' };
   if (G.raidDue(S)) return { text: `Your base is under attack at ${G.SECTORS[S.raid.k].name}. You have to defend it before anything else.`, label: 'Defend', act: 'defend' };
-  const plats = G.platforms(S), say = (text, label, act, v = '') => ({ text: text + (G.raidSeen(S) ? ` An attack is expected ${soon()}.` : ''), label, act, v });
+  if (!guiding()) return { text: G.raidSeen(S) ? `An attack is expected ${soon()} at ${G.SECTORS[S.raid.k].name}.` : '' };
+  const plats = G.platforms(S), say = (text, label, act, v = '') => ({ text, label, act, v });
   if (!s.solved) return say(`Build ${name}: give every platform as many bridges as its number, and join them all into one base.`, view === k && tab === 'base' ? '' : 'Go to the puzzle', 'goSector', k);
   if (!plats.some(q => q.pl.dept === 0 && q.pl.crew.length) && !G.strikeHeal(S)) return say('Your platforms are ready. Select one, make it Strike, and send crew there. Its number is how many it holds.', 'Choose a department', 'goPlat');
   const open = G.canOpen(S), sector = G.SECTORS[k + 1], post = G.postable(S), spare = G.idle(S).length, power = G.totals(S).power;
   if (open.ok) return say(`You can afford ${sector.name}. It brings more platforms, new crew and the next chapter.`, `Open ${sector.name}`, 'openNext');
   if (post) return say(`${post} crew ${post > 1 ? 'are' : 'is'} waiting in the barracks, doing nothing.`, 'Give them a post', 'post');
   if (spare && plats.some(q => q.pl.dept === null)) return say(`${spare} crew ${spare > 1 ? 'have' : 'has'} no post, and you have empty platforms. Give one a department.`, 'Choose a department', 'goPlat');
-  const heal = G.strikeHeal(S), days = `${heal} day${heal > 1 ? 's' : ''}`, r = G.reinforcement(S);
-  if (r?.enough || (r && !heal)) return say(`Your power is ${power}, and “${r.op.name}” needs ${r.need}. Strike has empty beds.`, `Move ${r.moves.length} crew to Strike`, 'strike');
-  if (heal && !G.canLaunchAny(S)) return say('Your Strike crew are wounded or their platform is damaged, so you have too little power to launch.', `Rest for ${days}`, 'heal');
+  const heal = G.strikeHeal(S);
+  if (heal && !G.canLaunchAny(S)) return say('Too many of your crew are away or wounded to launch anything.', `Rest for ${some(heal, 'day')}`, 'heal');
   if (op?.locked) return say(`Win ${wins(op.locked)} to unlock “${op.name}”.`, 'Go to Campaign', 'goOps');
+  if (op && !G.strong(S, op)) return say(`Next is “${op.name}”. Keep winning side operations to gain crew and experience, and raise your power from ${power} to at least ${Math.ceil(op.diff * G.RULES.minPower)}.`, 'Go to Campaign', 'goOps');
   if (op) return G.canLaunch(S, op) ? say(`You are ready for the story operation “${op.name}”.`, 'Go to Campaign', 'goOps')
-    : say(`Next is “${op.name}”. Keep winning side operations to gain crew and experience, and raise your power from ${power} to at least ${Math.ceil(op.diff * G.RULES.minPower)}.`, 'Go to Campaign', 'goOps');
+    : say(`“${op.name}” needs people you don’t have ready. Crew get better at a job by working in that department while you win operations.`, 'Go to Campaign', 'goOps');
   return say(`${name} is finished. Now earn ${sector.cost - S.funds} more funds to open ${sector.name}. Side operations that pay funds are the quickest way.`, 'Go to Campaign', 'goOps');
 }
 
+// Anything that keeps someone from working, in a few words.
+const state = c => c.out ? `Away, ${some(c.out, 'day')}${c.hurt ? ', wounded' : ''}` : c.hurt ? `Wounded, ${some(c.hurt, 'day')}` : '';
 function crewRow(c, button) {
   const top = Math.max(...c.apt);
-  return `<li><span>${esc(c.name)}${c.hurt ? `<span class="hurt">Wounded, ${c.hurt} day${c.hurt > 1 ? 's' : ''}</span>` : ''}</span>${c.apt.map((a, d) => `<b class="${a === top ? 'top' : ''}" title="${G.DEPTS[d].name}">${G.GRADES[a]}</b>`).join('')}${button}</li>`;
+  return `<li><span>${esc(c.name)}${G.ready(c) || c.id === undefined ? '' : `<span class="hurt">${state(c)}</span>`}</span>${c.apt.map((a, d) => `<b class="${a === top ? 'top' : ''}" title="${G.DEPTS[d].name}">${G.GRADES[a]}</b>`).join('')}${button}</li>`;
 }
 const crewHead = `<li aria-hidden="true"><span class="muted">Grades, E to S</span>${ART.map((_, d) => icon(d)).join('')}<span></span></li>`;
 
 const stepList = () => S.won ? '' : `<div class="steps"><h3>Chapter ${S.sectors.length} of ${G.SECTORS.length}: ${G.SECTORS[S.sectors.length - 1].name}</h3><p>${G.plotOf(S.sectors.length - 1)}</p><ol>${G.steps(S).map((q, i, a) => `<li class="${q.done ? 'ok' : a.findIndex(w => !w.done) === i ? 'now' : ''}">${q.text}${q.done ? ' <b>Done</b>' : ''}</li>`).join('')}</ol>${G.canOpen(S).ok ? `<div class="acts"><button class="go" data-k="next" data-do="openNext">Open ${G.SECTORS[S.sectors.length].name}</button></div>` : ''}</div>`;
-const postButton = () => { const n = G.postable(S); return n ? `<div class="acts"><button class="go" data-k="post" data-do="post">Give ${n} idle crew a post</button></div>` : ''; };
+const postButton = () => { const n = guiding() ? G.postable(S) : 0; return n ? `<div class="acts"><button class="go" data-k="post" data-do="post">Give ${n} idle crew a post</button></div>` : ''; };
 
 // past is true for an old report opened from the list, which leaves out what to do next.
 function summary(r, past = false) {
@@ -160,15 +165,16 @@ function summary(r, past = false) {
   return `<div class="verdict ${r.won ? 'won' : 'lost'}"><h2>${raid ? r.won ? 'Attack repelled' : 'The attack got through' : r.won ? 'Operation complete' : 'Operation failed'}</h2><p>${r.name}${raid ? '' : `, ${story ? 'story' : 'side'} operation`}</p>${got.length ? `<p class="gains">${got.join('<br>')}</p>` : ''}</div>
     ${past ? '' : `<p>${raid ? r.won ? 'Your base is safe, and everyone at work has learned from it.' : `The platform is out of action for ${G.RULES.raidOut} days. It produces nothing until it is repaired. On the board, yellow bridges are the ones you had left.` : r.won ? story ? S.won ? 'The last blockade is broken. You have won the campaign.' : r.finale ? 'That was the last operation of this chapter. The waters ahead are open to you.' : 'That moves the campaign forward. The next story operation needs more side wins first.' : 'This job is finished. A new set of side operations is ready.'
       : `No reward this time.${story ? ' You can try this story operation again, with a new puzzle.' : ' New side operations have arrived.'}${S.mission ? ' On the board, red crosses mark any wrong bridges and yellow bridges are the ones you had left.' : ''}`}</p>`}
-    ${r.hurt.length ? `<p><b>Wounded:</b> ${r.hurt.map(esc).join(', ')}. ${past ? 'Out for' : 'Resting in the barracks for'} ${r.heal} day${r.heal > 1 ? 's' : ''}.</p>` : ''}
+    ${r.team?.length ? `<p><b>Team:</b> ${r.team.map(esc).join(', ')}. ${past ? 'Away' : 'They are away'} for ${some(r.away, 'day')}.</p>` : ''}
+    ${r.hurt.length ? `<p><b>Wounded:</b> ${r.hurt.map(esc).join(', ')}. ${r.team?.length ? `${some(r.heal, 'day')} to heal once back.</p>` : `${past ? 'Out for' : 'Resting in the barracks for'} ${some(r.heal, 'day')}.</p>`}` : ''}
     ${r.lost ? `<p>You had no bed for ${r.lost} recruit${r.lost > 1 ? 's' : ''}, so ${r.lost > 1 ? 'they' : 'that one'} paid for passage instead. It’s included in the funds above.</p>` : ''}
     ${joined.length ? `<h3>New recruits</h3><ul class="crew">${crewHead}${joined.map(c => crewRow(c, '<span></span>')).join('')}</ul>${past ? '' : postButton()}` : ''}
     ${r.up?.length ? `<h3>${r.up.length} promotion${r.up.length > 1 ? 's' : ''}</h3><ul class="ups">${r.up.slice(0, 8).map(u => `<li>${icon(u.dept)}<span>${esc(u.name)}</span><b>${G.GRADES[u.grade]} in ${G.DEPTS[u.dept].name}</b></li>`).join('')}</ul>${r.up.length > 8 ? `<p class="muted">And ${r.up.length - 8} more.</p>` : ''}` : ''}
     <h3>Your base after day ${r.day}</h3>
     <table class="change"><tbody>${Object.keys(r.after).map(q => { const d = r.after[q] - r.before[q]; return `<tr><th>${q}</th><td>${r.before[q]}</td><td>${r.after[q]}</td><td class="${d < 0 ? 'down' : ''}">${d ? (d > 0 ? '+' : '−') + Math.abs(d) : 'Same'}</td></tr>`; }).join('')}</tbody></table>
     <p class="muted">Includes the day’s income of ${r.income} funds${r.study ? ` and ${r.study} research` : ''}.</p>
-    ${past ? '<div class="acts"><button class="go" data-k="back" data-do="back">Back to Campaign</button></div>' : `<h3>What to do next</h3><p>${next().text}</p>${stepList()}
-    <div class="acts"><button ${open.ok ? "" : 'class="go"'} data-k="home" data-do="home">${open.ok ? 'Later' : 'Return to Campaign'}</button></div>`}`;
+    ${past ? '<div class="acts"><button class="go" data-k="back" data-do="back">Back to Campaign</button></div>' : `${guiding() ? `<h3>What to do next</h3><p>${next().text}</p>${stepList()}` : ''}
+    <div class="acts"><button ${guiding() && open.ok ? '' : 'class="go"'} data-k="home" data-do="home">${guiding() && open.ok ? 'Later' : 'Return to Campaign'}</button></div>`}`;
 }
 
 // One box for each bed: solid for crew, hollow for empty.
@@ -179,19 +185,25 @@ function boxes(ids, cap) {
 const meter = (n, of) => `<span class="meter" role="img" aria-label="${n} of ${of} side wins">${Array.from({ length: of }, (_, q) => `<i class="${n > q ? 'on' : ''}"></i>`).join('')}</span>`;
 const blank = '<span class="blank"></span>';
 
-// What holds some platforms back: empty beds, wounded crew or damage. Nothing if they are making all they can.
+// What holds some platforms back: empty beds, crew who are away, wounded or settling in, or damage. Nothing if they are making all they can.
 function missing(qs) {
-  const hurt = qs.reduce((n, q) => n + Math.min(q.cap - q.pl.crew.length, G.away(S, q.k, q.i).length), 0), out = qs.filter(q => q.pl.out).length;
-  // Beds that would still be empty with the wounded back.
-  const empty = qs.some(q => q.cap > q.pl.crew.length + G.away(S, q.k, q.i).length);
-  if (!hurt && !out && !empty) return null;
-  return { hurt, out, about: empty ? 'about ' : '', when: empty ? 'when full' : hurt && out ? 'when healed and repaired' : hurt ? 'when healed' : 'when repaired' };
+  let hurt = 0, gone = 0, fresh = 0, empty = false;
+  const out = qs.filter(q => q.pl.out).length;
+  for (const q of qs) {
+    const absent = G.away(S, q.k, q.i), beds = q.cap - q.pl.crew.length, here = Math.min(beds, absent.length), trip = Math.min(here, absent.filter(c => c.out).length);
+    gone += trip; hurt += here - trip;
+    fresh += q.pl.crew.filter(id => G.settling(G.crewById(S, id), q.pl.dept)).length;
+    if (beds > absent.length) empty = true; // beds that would still be empty with everyone back
+  }
+  const why = [[gone, 'when they’re back'], [hurt, 'when healed'], [out, 'when repaired'], [fresh, 'tomorrow']].filter(([n]) => n);
+  if (!why.length && !empty) return null;
+  return { hurt, gone, fresh, out, about: empty ? 'about ' : '', when: empty ? 'when full' : why.length > 1 ? 'at full strength' : why[0][1] };
 }
 // The same as small print, with what they would make otherwise.
 function held(qs, value, still = false) {
   const q = missing(qs);
   if (!q) return '';
-  const why = [q.hurt && `${q.hurt} wounded`, q.out && qs.length > 1 && `${q.out} damaged`].filter(Boolean).join(', ');
+  const why = [q.gone && `${q.gone} away`, q.hurt && `${q.hurt} wounded`, q.fresh && `${q.fresh} settling in`, q.out && qs.length > 1 && `${q.out} damaged`].filter(Boolean).join(', ');
   return `<br><small>${why ? `<span class="hurt">${why}</span>` : ''}${still ? 'still ' : q.about}${value} ${q.when}</small>`;
 }
 // What all the sectors make together.
@@ -257,14 +269,15 @@ function platCard() {
   const s = S.sectors[view], pl = s.plats[sel];
   if (!pl) return '';
   const cap = s.p.isl[sel][2], m = G.matching(s, sel), idle = G.idle(S), d = pl.dept, n = pl.crew.length;
-  const hurt = G.away(S, view, sel).length, gain = Math.round(G.linkRate(S) * 100);
+  const hurt = G.away(S, view, sel).length, fresh = pl.crew.filter(id => G.settling(G.crewById(S, id), d)).length, gain = Math.round(G.linkRate(S) * 100);
   if (d !== null) idle.sort((a, b) => b.apt[d] - a.apt[d]);
   return `<div class="card"><div class="split"><h2>${d === null ? 'Empty platform' : G.DEPTS[d].name}</h2><button data-k="shut" data-do="shut">Close</button></div>
     ${boxes(pl.crew, cap)}
     ${pl.out ? `<div class="alarm"><h3>Damaged</h3><p>Repairs take ${pl.out} more day${pl.out > 1 ? 's' : ''}. Until then this platform makes nothing.</p></div>` : ''}
     ${d === null ? `<p>Room for ${cap} crew. Choose a department. The figures show what it would make here when full.</p>` : `<p>${G.DEPTS[d].does}</p>
     <div class="levels"><div><span>Empty</span><b>0</b></div><div class="now"><span>Now, ${n} of ${cap} crew</span><b>${makes(d, G.output(S, s, sel), s, sel)}</b></div><div><span>Full, ${cap} crew</span><b>${n + hurt >= cap ? '' : 'about '}${makes(d, G.whenFull(S, s, sel), s, sel)}</b></div></div>
-    ${hurt ? `<p>${hurt} wounded ${hurt > 1 ? 'crew are' : 'crew member is'} resting in the barracks. They come back here when they heal, if there is still a bed.</p>` : ''}
+    ${fresh ? `<p>${fresh} crew ${fresh > 1 ? 'are' : 'is'} settling in after changing department, and will start tomorrow.</p>` : ''}
+    ${hurt ? `<p>${hurt} crew ${hurt > 1 ? 'are' : 'is'} away or wounded. They come back here when they can, if there is still a bed.</p>` : ''}
     <p class="muted">${m ? `Includes +${m * gain}% from ${m} bridge${m > 1 ? 's' : ''} to other ${G.DEPTS[d].name} platforms.` : `Make a platform next to this one ${G.DEPTS[d].name} too, and each bridge between them adds ${gain}% to both.`}</p>
     <div class="acts"><button class="go" data-k="fill" data-do="fill" ${idle.length && n < cap ? '' : 'disabled'}>${n === cap ? 'Full' : idle.length ? 'Fill with best fit' : 'No idle crew'}</button><button data-k="manual" data-do="manual" aria-expanded="${manual}">${manual ? 'Hide crew' : 'Choose crew'}</button><button data-k="close" data-do="dept" data-v="">Clear platform</button></div>
     ${manual ? `${n ? `<h3>Stationed here</h3><ul class="crew">${crewHead}${pl.crew.map(id => crewRow(G.crewById(S, id), `<button data-k="u${id}" data-do="out" data-v="${id}">Recall</button>`)).join('')}</ul>` : ''}
@@ -273,24 +286,57 @@ function platCard() {
     ${d === null ? '' : '<p class="muted">Figures show what each would make here when full.</p>'}${d === 1 ? ladder() : ''}</div>`;
 }
 
+// Teams. A place shows the grades that one person has to have, in red if nobody has them.
+const opOf = v => v === 'story' ? G.storyOp(S) : S.ops[+v];
+const inWords = place => place.map(([d, g]) => `${G.GRADES[g]} in ${G.DEPTS[d].name}`).join(' and ');
+const needs = (place, now = true) => `<span class="need ${S.crew.some(c => (!now || G.ready(c)) && G.meets(c, place)) ? '' : 'none'}" role="img" aria-label="${inWords(place)}">${place.map(([d, g]) => `${icon(d)}<b>${G.GRADES[g]}</b>`).join('<i>+</i>')}</span>`;
+function teamLine(o) {
+  const all = o.team.every(p => S.crew.some(c => G.ready(c) && G.meets(c, p))), away = some(G.awayFor(o), 'day');
+  return `<div class="team"><span>Team, away ${away}</span>${o.team.map(p => needs(p)).join('')}</div>${all ? G.pickTeam(S, o) ? '' : '<p class="muted">You don’t have enough different people ready for this team.</p>' : '<p class="muted">Nobody ready can fill the red places.</p>'}`;
+}
+// Choosing who goes.
+function muster() {
+  const o = opOf(squad.v), { ids, at } = squad, place = o.team[at], who = ids.filter(Boolean), full = !ids.includes(null);
+  const t = G.without(S, []), u = G.without(S, who), days = some(G.awayFor(o), 'day'), posts = new Map(G.platforms(S).flatMap(q => q.pl.crew.map(id => [id, q.pl.dept])));
+  const able = S.crew.filter(c => G.meets(c, place) && (ids[at] === c.id || !ids.includes(c.id))), sum = c => place.reduce((n, [d]) => n + c.apt[d], 0);
+  const list = able.filter(G.ready).sort((a, b) => sum(b) - sum(a)), busy = able.length - list.length;
+  const best = list.length ? null : S.crew.filter(c => G.ready(c) && !ids.includes(c.id)).sort((a, b) => sum(b) - sum(a))[0];
+  return `<h2>${o.name}</h2><p>Choose who goes. They are away for ${days}, win or lose, and their posts make nothing until they are back. A win teaches them the skills they went for. If you fail, they are the ones who get hurt.</p>
+    <ol class="places" id="places">${o.team.map((p, n) => `<li><button data-k="place${n}" data-do="place" data-v="${n}" aria-pressed="${n === at}">${needs(p)}<span>${ids[n] ? esc(G.crewById(S, ids[n]).name) : 'Choose'}</span></button></li>`).join('')}</ol>
+    <h3>${inWords(place)}, or better</h3>
+    ${list.length ? `<div class="staff"><div class="head"><span></span>${G.DEPTS.map((_, i) => icon(i)).join('')}</div>${list.map(c => person(c, posts.get(c.id), 'join', ids[at] === c.id, place.map(([d]) => d))).join('')}</div>`
+      : `<p>Nobody else ready can do this.${best ? ` The closest is ${esc(best.name)}, with ${place.map(([d]) => `${G.GRADES[best.apt[d]]} in ${G.DEPTS[d].name}`).join(' and ')}.` : ''}</p>`}
+    ${busy ? `<p class="muted">${busy} more could, but ${busy > 1 ? 'are' : 'is'} away or wounded.</p>` : ''}
+    <h3>Your base while they’re away</h3>
+    <table class="change"><tbody>${[['Power', 'power'], ['Intel', 'intel'], ['Research a day', 'study'], ['Funds a day', 'income'], ['Healing', 'healing']].map(([n, k]) => { const d = u[k] - t[k]; return `<tr><th>${n}</th><td>${t[k]}</td><td>${u[k]}</td><td class="${d < 0 ? 'down' : ''}">${d ? `−${-d}` : 'Same'}</td></tr>`; }).join('')}</tbody></table>
+    <p class="muted">This operation still gets the undos and Intel you have now.</p>
+    <div class="sendoff"><button class="go" data-k="launch" data-do="launch" ${full ? '' : 'disabled'}>${full ? 'Launch' : `${who.length} of ${ids.length} chosen`}</button><button data-k="disband" data-do="disband">Back</button></div>`;
+}
+// Someone in a list: their job, experience and grades. by marks the skills that matter.
+function person(c, d, act, on, by = []) {
+  const top = Math.max(...c.apt);
+  return `<button data-k="c${c.id}" data-do="${act}" data-v="${c.id}" aria-pressed="${on}"><span><b>${esc(c.name)}</b><small><u class="${d >= 0 ? `bd${d}` : ''}">${d >= 0 ? G.DEPTS[d].name : c.out ? 'Away' : 'Barracks'}${c.apt[d] === top ? ' ✓' : ''}</u>${d >= 0 ? ` ${c.apt[d] < 6 ? `${Math.floor(c.xp[d])}/${G.RULES.grow[c.apt[d]]}` : 'Top grade'}` : ''}${G.ready(c) ? d >= 0 && G.settling(c, d) ? ' <em>Starts tomorrow</em>' : '' : ` <em>${state(c).replace(/^Away, (\d+ days?)/, '$1 left')}</em>`}</small></span>${c.apt.map((a, k) => `<i class="${a === top ? 'top' : ''} ${by.includes(k) ? 'by' : ''} ${d === k ? `bd${k}` : ''}" title="${G.DEPTS[k].name}">${G.GRADES[a]}</i>`).join('')}</button>`;
+}
+
 const PANELS = {
   ops() {
     if (S.log[old]?.report) return summary(S.log[old].report, true);
+    if (squad) return muster();
     const ready = S.sectors[0].solved, st = G.storyOp(S);
     if (!ready) return '<h2>Campaign</h2><p>Corrigan’s ships have closed the strait. Build a base, gather a crew and break the blockade, one sector at a time.</p>' + stepList();
     const row = (o, id) => {
-      const ok = G.canLaunch(S, o);
-      return `<li class="row op"><h3>${o.name}${o.good ? ' <b class="goodtag">Well paid</b>' : ''}${o.fog ? ' <b class="fogtag">Fog</b>' : ''}</h3>${o.text ? `<p>${o.text}</p>` : ''}${facts(o)}
-        <div class="launch"><button class="${id === 'story' ? 'go' : ''}" data-k="op${id}" data-do="op" data-v="${id}" ${ok ? '' : 'disabled'}>${o.locked ? 'Locked' : 'Launch'}</button></div></li>`;
+      const ok = G.strong(S, o);
+      return `<li class="row op"><h3>${o.name}${o.good ? ' <b class="goodtag">Well paid</b>' : ''}${o.fog ? ' <b class="fogtag">Fog</b>' : ''}</h3>${o.text ? `<p>${o.text}</p>` : ''}${facts(o)}${teamLine(o)}
+        <div class="launch"><button class="${id === 'story' ? 'go' : ''}" data-k="op${id}" data-do="op" data-v="${id}" ${ok ? '' : 'disabled'}>${o.locked ? 'Locked' : 'Choose team'}</button></div></li>`;
     };
-    const heal = G.strikeHeal(S), r = G.reinforcement(S);
+    const heal = G.strikeHeal(S), rest = st ? G.laterOps(S) : [];
     const full = G.beds(S) + G.barracks(S) - S.crew.length;
     if (G.raidDue(S)) { const o = G.raidOp(S); return `<h2>Under attack</h2><p><b>${o.name}.</b> You can’t launch anything else until you have dealt with this.</p>${raidFacts(o)}<p class="muted">You can still move crew first.</p><div class="acts"><button class="go" data-k="defend" data-do="defend">Defend</button></div>${postButton()}`; }
     const warn = G.raidSeen(S) ? `<div class="alarm"><h3>Attack expected ${soon()}</h3><p>The target is ${S.sectors[S.raid.k].plats[S.raid.i].dept === null ? 'an empty platform' : G.DEPTS[S.sectors[S.raid.k].plats[S.raid.i].dept].name} at ${G.SECTORS[S.raid.k].name}. ${G.totals(S).power < G.raidOp(S).diff ? `More power gives you more spare moves, up to ${Math.ceil(G.raidOp(S).diff * G.RULES.raidSteps.at(-1))}.` : 'Your power is good for the defence.'}</p></div>` : '';
-    return `<h2>Campaign</h2>${warn}${stepList()}<div class="facts pairs">${box('', '⚡ Power', G.totals(S).power, 'more power, more undos')}${box('', '📡 Intel', G.planLimit(S), `plan ${planText()}`)}</div><p class="muted">${full > 0 ? `You have room for ${full} more crew.` : 'You have no room for recruits.'}</p>
-      ${postButton()}${r ? `<div class="acts"><button class="go" data-k="strike" data-do="strike">Move ${r.moves.length} crew to Strike</button></div><p class="muted">Strike has empty beds. This raises your power from ${G.totals(S).power} to ${r.power}, ${r.enough ? 'enough to launch' : `but you will still need ${r.need} for`} “${r.op.name}”.</p>` : ''}
-      ${heal ? `<div class="acts"><button class="${G.canLaunchAny(S) ? '' : 'go'}" data-k="heal" data-do="heal">Rest ${heal} day${heal > 1 ? 's' : ''} until Strike recovers</button></div>` : ''}
-      ${st ? `<h2 class="band">Story operation ${st.i + 1} of ${st.of}</h2>${st.locked ? `<div class="lock"><b>Win ${wins(st.locked)} to unlock this</b>${meter(S.side, G.storyNeed(S))}</div>` : ''}<ul class="list">${row(st, 'story')}</ul>` : ''}
+    return `<h2>Campaign</h2>${warn}${S.won ? '<p>The strait is open. You won the campaign, and your base is yours to keep running.</p>' : ''}${stepList()}<div class="facts pairs">${box('', '⚡ Power', G.totals(S).power, 'more power, more undos')}${box('', '📡 Intel', G.planLimit(S), `plan ${planText()}`)}</div><p class="muted">${full > 0 ? `You have room for ${full} more crew.` : 'You have no room for recruits.'}</p>
+      ${postButton()}
+      ${heal ? `<div class="acts"><button class="${G.canLaunchAny(S) ? '' : 'go'}" data-k="heal" data-do="heal">Rest ${heal} day${heal > 1 ? 's' : ''} until Strike is all back</button></div>` : ''}
+      ${st ? `<h2 class="band">Story operation ${st.i + 1} of ${st.of}</h2>${st.locked ? `<div class="lock"><b>Win ${wins(st.locked)} to unlock this</b>${meter(S.side, G.storyNeed(S))}</div>` : ''}<ul class="list">${row(st, 'story')}</ul>${rest.length ? `<div class="acts"><button data-k="later" data-do="later" aria-expanded="${later}">${later ? 'Hide later teams' : 'Teams you will need later'}</button></div>${later ? `<ul class="later">${rest.map((o, n) => `<li><span>${st.i + 2 + n}. ${o.name}</span><div class="team">${o.team.map(p => needs(p, false)).join('')}</div></li>`).join('')}</ul><p class="muted">Red means nobody in your crew can do it yet.</p>` : ''}` : ''}` : ''}
       <h2 class="band">Side operations</h2><p class="muted">Optional jobs that build up your base. You do one a day, then a new set arrives.</p>
       <ul class="list">${S.ops.map((o, i) => row(o, i)).join('')}</ul>
       <div class="acts"><button data-k="rest" data-do="rest">Rest for a day</button></div>
@@ -311,17 +357,18 @@ const PANELS = {
   crew() {
     const posts = new Map(G.platforms(S).flatMap(q => q.pl.crew.map(id => [id, q.pl.dept])));
     const room = G.beds(S) + G.barracks(S) - S.crew.length, all = G.platforms(S);
-    const inList = { all: () => true, idle: c => !posts.has(c.id), hurt: c => c.hurt }, is = v => inList[v] || (c => posts.get(c.id) === +v);
-    const views = [['all', 'All'], ...G.DEPTS.map((d, i) => [`${i}`, d.name]), ['idle', 'Barracks'], ['hurt', 'Wounded']];
+    const inList = { all: () => true, idle: c => !posts.has(c.id) && !c.out, gone: c => c.out, hurt: c => c.hurt }, is = v => inList[v] || (c => posts.get(c.id) === +v);
+    const views = [['all', 'All'], ...G.DEPTS.map((d, i) => [`${i}`, d.name]), ['idle', 'Barracks'], ['gone', 'Away'], ['hurt', 'Wounded']];
     const list = S.crew.filter(is(show));
     if (sortBy !== null) list.sort((a, b) => b.apt[sortBy] - a.apt[sortBy]);
     const beds = d => all.filter(q => q.pl.dept === d).reduce((n, q) => n + q.cap - q.pl.crew.length, 0);
     return `<h2>Crew</h2><p>You have ${S.crew.length} crew, and room for ${room} more. Recruits come from solving operations.</p>
-      <div class="acts"><button data-k="auto" data-do="auto" ${all.some(q => q.pl.dept !== null) ? '' : 'disabled'}>Reassign everyone for best fit</button></div>${postButton()}
+      ${postButton()}
       <h3 id="showing">Show</h3><div class="chips" role="group" aria-labelledby="showing">${views.map(([v, n]) => `<button class="${v >= 0 ? `bd${v}` : ''}" data-k="f${v}" data-do="crewOf" data-v="${v}" aria-pressed="${show === v}">${n} <b>${S.crew.filter(is(v)).length}</b></button>`).join('')}</div>
       <p class="muted">Tap a skill to sort by it. Tap people to select them, then choose where they go. The coloured grade is for the job they have now, and a tick means it’s their best skill. Numbers such as 5/16 are experience towards their next grade.</p>
+      <p class="muted"><b>Changing department costs a day.</b> People make nothing on their first day in a new one.</p>
       <div class="staff"><div class="head"><button data-k="pickall" data-do="pickAll" ${list.length ? '' : 'disabled'}>${list.length && list.every(c => picked.has(c.id)) ? 'Select none' : 'Select all'}</button>${G.DEPTS.map((d, i) => `<button data-k="sort${i}" data-do="sort" data-v="${i}" aria-pressed="${sortBy === i}" aria-label="Sort by ${d.name}" title="Sort by ${d.name}">${icon(i)}<span aria-hidden="true">${sortBy === i ? '▼' : ''}</span></button>`).join('')}</div>
-      ${list.map(c => { const top = Math.max(...c.apt), d = posts.get(c.id); return `<button data-k="c${c.id}" data-do="pick" data-v="${c.id}" aria-pressed="${picked.has(c.id)}"><span><b>${esc(c.name)}</b><small><u class="${d >= 0 ? `bd${d}` : ''}">${d >= 0 ? G.DEPTS[d].name : 'Barracks'}${c.apt[d] === top ? ' ✓' : ''}</u>${d >= 0 ? ` ${c.apt[d] < 6 ? `${Math.floor(c.xp)}/${G.RULES.grow[c.apt[d]]}` : 'Top grade'}` : ''}${c.hurt ? ` <em>Wounded, ${c.hurt} day${c.hurt > 1 ? 's' : ''}</em>` : ''}</small></span>${c.apt.map((a, k) => `<i class="${a === top ? 'top' : ''} ${sortBy === k ? 'by' : ''} ${d === k ? `bd${k}` : ''}" title="${G.DEPTS[k].name}">${G.GRADES[a]}</i>`).join('')}</button>`; }).join('') || '<p>Nobody here.</p>'}</div>
+      ${list.map(c => person(c, posts.get(c.id), 'pick', picked.has(c.id), sortBy === null ? [] : [sortBy])).join('') || '<p>Nobody here.</p>'}</div>
       ${picked.size ? `<div class="mover" role="group" aria-label="Move selected crew"><div class="split"><b>Move ${picked.size} crew to</b><button data-k="unpick" data-do="unpick">Cancel</button></div><div class="to">${G.DEPTS.map((d, i) => { const has = all.some(q => q.pl.dept === i), n = beds(i); return `<button class="bd${i}" data-k="to${i}" data-do="moveTo" data-v="${i}" ${has ? '' : 'disabled'}>${icon(i)}<b>${d.name}</b><span>${has ? n ? `${n} free` : 'Swap' : 'None'}</span></button>`; }).join('')}<button data-k="toidle" data-do="moveTo" data-v="">${blank}<b>Barracks</b><span>Rest</span></button></div></div>` : ''}`;
   },
   lab() {
@@ -349,6 +396,7 @@ function render() {
   $('stats').innerHTML = [['Day', S.day], ['Power', t.power], ['Intel', G.planLimit(S)], ['Research', short(S.rp)], ['Funds', short(S.funds)], ['Crew', `${S.crew.length}/${G.beds(S) + G.barracks(S)}`]].map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
   const g = goal();
   if ($('say').textContent !== g.text) $('say').textContent = g.text;
+  $('goal').hidden = !g.text;
   $('jump').innerHTML = g.label ? `<button class="go" data-k="jump" data-do="${g.act}" data-v="${g.v ?? ''}">${g.label}</button>` : '';
   $('goal').classList.toggle('alert', !report() && (!!S.mission?.raid || G.raidDue(S)));
   $('sectors').innerHTML = G.SECTORS.map((c, i) => `<button data-k="s${i}" data-do="sector" data-v="${i}" aria-label="${c.name}" title="${c.name}" aria-pressed="${view === i}" ${i > S.sectors.length ? 'disabled' : ''}>${S.sectors[i] ? mini(S.sectors[i]) : `<span class="shut">${i + 1}</span>`}</button>`).join('');
@@ -438,14 +486,14 @@ function cycle(e) {
 
 // Back to the first screen, after the whole game has been replaced.
 function fresh() {
-  old = null; older = false;
+  old = null; older = false; squad = null; later = false;
   view = 0; sel = null; tab = 'ops'; undo = []; msg = ''; confirmQuit = false; show = 'all'; sortBy = null; picked.clear(); incoming = null;
   document.body.style.minHeight = '';
   ACT.unmenu(); scrollTo(0, 0);
 }
 const ACT = {
   sector: v => { view = +v; sel = null; undo = []; msg = ''; },
-  tab: v => { if (report()) ACT.home(); document.body.style.minHeight = ''; tab = v; picked.clear(); msg = ''; if (phone.matches) scrollTo(0, 0); },
+  tab: v => { squad = null; if (report()) ACT.home(); document.body.style.minHeight = ''; tab = v; picked.clear(); msg = ''; if (phone.matches) scrollTo(0, 0); },
   open: () => { if (G.openSector(S)) { undo = []; msg = ''; tab = 'base'; } },
   openNext: () => {
     if (!G.openSector(S)) return;
@@ -465,7 +513,16 @@ const ACT = {
     if (S.mission) { undo.push(keepPlan()); S.mission.plan = {}; S.mission.order = []; msg = ''; return; }
     const s = S.sectors[view]; undo.push([...s.vals]); s.vals = s.vals.map(() => 0); msg = '';
   },
-  op: v => { const op = v === 'story' ? G.storyOp(S) : S.ops[+v]; if (op && G.startOp(S, op)) { msg = ''; undo = []; confirmQuit = false; scrollTo(0, 0); } },
+  op: v => { const op = opOf(v); if (op && G.strong(S, op)) { logY = scrollY; squad = { v, ids: op.team.map(() => null), at: 0 }; msg = ''; scrollTo(0, 0); } },
+  place: v => { squad.at = +v; },
+  join: v => {
+    const { ids, at } = squad, on = ids[at] !== +v;
+    ids[at] = on ? +v : null;
+    if (on && ids.includes(null)) { squad.at = ids.indexOf(null); jump = 'places'; }
+  },
+  disband: () => { squad = null; requestAnimationFrame(() => scrollTo(0, logY)); },
+  launch: () => { if (G.startOp(S, opOf(squad.v), squad.ids)) { squad = null; msg = ''; undo = []; confirmQuit = false; scrollTo(0, 0); } },
+  later: () => { later = !later; },
   build: () => {
     const n = G.build(S)?.misses;
     undo = [];
@@ -505,7 +562,8 @@ const ACT = {
   moveTo: v => {
     const d = v === '' ? null : +v, r = G.transfer(S, [...picked], d), name = d === null ? 'the barracks' : G.DEPTS[d].name;
     msg = r.moved.length ? `${people(r.moved)} moved to ${name}.${r.swapped.length ? ` It was full, so ${people(r.swapped)} swapped out.` : ''}` : r.stuck.length ? '' : `Already in ${name}.`;
-    if (r.resting.length) msg = `${r.moved.length ? `${msg} ` : ''}${people(r.resting)} ${r.resting.length > 1 ? 'have' : 'has'} to heal first.`;
+    if (r.resting.length) msg = `${r.moved.length ? `${msg} ` : ''}${people(r.resting)} ${r.resting.length > 1 ? 'are' : 'is'} away or wounded, so can’t be moved yet.`;
+    if (d !== null && [...r.moved, ...r.swapped].some(id => { const q = G.postOf(S, id); return q && G.settling(G.crewById(S, id), q.pl.dept); })) msg += ' Anyone new to a department starts tomorrow.';
     if (r.stuck.length) msg += ` ${name} has no room for ${r.moved.length ? `the other ${r.stuck.length}` : people(r.stuck)}.`;
     msg = msg.trim();
     picked.clear();
@@ -523,13 +581,11 @@ const ACT = {
   unmenu: () => { confirmNew = false; $('menubox').close(); },
   shut: () => { sel = null; },
   manual: () => { manual = !manual; },
-  strike: () => { const r = G.reinforce(S); if (r) msg = `${r.moves.length} crew moved to Strike. Your power is now ${r.power}.`; },
   heal: () => { G.restUntilHealed(S); msg = G.raidDue(S) ? 'An attack cut your rest short.' : 'Strike is back at full strength.'; },
   dept: v => { G.setDept(S, view, sel, v === '' ? null : +v); msg = ''; },
   fill: () => G.fill(S, view, sel),
   in: v => G.assign(S, view, sel, +v),
   out: v => G.unassign(S, +v),
-  auto: () => G.autoStaff(S),
   tech: v => G.research(S, v),
   new: () => { confirmNew = true; },
   keep: () => { confirmNew = false; },
