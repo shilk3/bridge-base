@@ -194,7 +194,7 @@ function held(pls, cap, value, still = false) {
   const why = [q.hurt && `${q.hurt} wounded`, q.out && pls.length > 1 && `${q.out} damaged`].filter(Boolean).join(', ');
   return `<br><small>${why ? `<span class="hurt">${why}</span>` : ''}${still ? 'still ' : q.about}${value} ${q.when}</small>`;
 }
-// What all the sectors make together. Tapping a department lists its crew.
+// What all the sectors make together.
 // Keeps big totals from pushing the top bar onto two lines.
 const short = n => n < 1e4 ? n : `${Math.floor(n / (n < 1e5 ? 100 : 1000)) / (n < 1e5 ? 10 : 1)}k`;
 const planText = () => G.planLimit(S) > 1 ? `${G.planLimit(S)} bridges at once` : 'one bridge at a time';
@@ -204,18 +204,17 @@ function whole() {
   const row = (d, name, value) => {
     const q = all.filter(w => w.pl.dept === d), ids = q.flatMap(w => w.pl.crew), cap = q.reduce((n, w) => n + w.cap, 0);
     if (d === null && !q.length) return '';
-    const inner = `${d === null ? blank : icon(d)}<span><b>${name}</b> <small>${q.length ? `${ids.length} of ${cap} crew` : 'No platforms'}</small>${boxes(ids, cap)}</span><span><b>${value}</b>${d === null ? '' : held(q.map(w => w.pl), cap, d === 1 ? fullLvl : G.worth(d, full.out[d]), d === 1 && fullLvl === lvl)}</span>`;
-    return d === null ? `<div>${inner}</div>` : `<button data-k="w${d}" data-do="crewOf" data-v="${d}">${inner}</button>`;
+    const inner = `${d === null ? blank : icon(d)}<span><b>${name}</b> <small>${q.length ? `${ids.length} of ${cap} crew` : 'No platforms'}</small>${boxes(ids, cap)}</span><span><b>${value}</b>${d === null ? '' : held(q.map(w => w.pl), cap, d === 0 ? full.power : d === 1 ? fullLvl : G.worth(d, full.out[d]), d === 1 && fullLvl === lvl)}</span>`;
+    return `<div>${inner}</div>`;
   };
   const mean = (d, title, text) => `<div>${icon(d)}<span><b>${title}</b><small>${text}</small></span></div>`;
-  const strike = all.filter(q => q.pl.dept === 0), later = missing(strike.map(q => q.pl), strike.reduce((n, q) => n + q.cap, 0));
-  const more = G.crewToNext(S);
+  const more = G.crewToNext(S), extra = t.power - t.out[0];
   const cure = G.RULES.healAt.find(n => t.out[4] < n);
   return `<section class="whole"><h2>Whole base</h2>
-    <div class="levels ${later ? 'two' : 'one'}"><div class="now"><span>Power now</span><b>${t.power}</b></div>${later ? `<div><span>Power ${later.about ? 'with full crew' : later.when}</span><b>${later.about}${full.power}</b></div>` : ''}</div>
-    <div class="plats">${G.DEPTS.map((d, i) => row(i, d.name, i === 1 ? `Intel ${lvl}` : makes(i, t.out[i]))).join('')}${row(null, 'No department', 'Nothing')}</div>
+    <div class="plats">${G.DEPTS.map((d, i) => row(i, d.name, i === 0 ? `${t.power} power` : i === 1 ? `Intel ${lvl}` : makes(i, t.out[i]))).join('')}${row(null, 'No department', 'Nothing')}</div>
     <h3>What this gets you</h3>
     <div class="means">
+      ${mean(0, `${t.power} power for operations`, `${extra ? `${t.out[0]} from Strike crew, plus ${extra} from upgrades. ` : ''}<b>Each Strike crew adds 1 to 6</b>, from grade E to grade S. More power gets you more undos, and lets you launch harder operations.`)}
       ${mean(1, `Plan ${planText()}`, up ? `<b>About ${more} more crew</b> for Intel ${lvl + 1}, or fewer with good Intel grades.` : 'Your Intel is as high as it goes.')}
       ${mean(2, `${t.out[2]} research a day`, `You have ${S.rp} to spend on upgrades in the Lab tab. <b>Each Lab crew adds 1 to 6 a day</b>, from grade E to grade S.`)}
       ${mean(3, `${t.income} funds a day`, `You always get ${G.RULES.baseFunds}, and Supply ${t.out[3] ? `adds ${G.worth(3, t.out[3])}` : 'would add to it'}. <b>Each Supply crew adds ${G.RULES.fundsPer} to ${G.RULES.fundsPer * 6} a day</b>, from grade E to grade S.`)}
