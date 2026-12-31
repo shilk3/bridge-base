@@ -369,8 +369,8 @@ const PANELS = {
     const posts = new Map(G.platforms(S).flatMap(q => q.pl.crew.map(id => [id, q.pl.dept])));
     const room = G.beds(S) + G.barracks(S) - S.crew.length, all = G.platforms(S);
     const gap = c => posts.has(c.id) ? Math.max(...c.apt) - c.apt[posts.get(c.id)] : 0; // grades below their best skill
-    const inList = { all: () => true, idle: c => !posts.has(c.id) && !c.out, gone: c => c.out, hurt: c => c.hurt, misfit: c => gap(c) > 0 }, is = v => inList[v] || (c => posts.get(c.id) === +v);
-    const views = [['all', 'All'], ...G.DEPTS.map((d, i) => [`${i}`, d.name]), ['idle', 'Barracks'], ['gone', 'Away'], ['hurt', 'Wounded'], ['misfit', 'Better at another job']];
+    const inList = { all: () => true, idle: c => !posts.has(c.id) && !c.out, gone: c => c.out, hurt: c => c.hurt, ready: G.ready, misfit: c => gap(c) > 0 }, is = v => inList[v] || (c => posts.get(c.id) === +v);
+    const views = [['all', 'All'], ...G.DEPTS.map((d, i) => [`${i}`, d.name]), ['idle', 'Barracks'], ['gone', 'Away'], ['hurt', 'Wounded'], ['ready', 'Available'], ['misfit', 'Better at another job']];
     const list = S.crew.filter(is(show));
     if (show === 'misfit') list.sort((a, b) => gap(b) - gap(a));
     bySkill(list, sortBy, sortUp);
