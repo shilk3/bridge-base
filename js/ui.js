@@ -180,27 +180,40 @@ function boxes(ids, cap) {
 const meter = (n, of) => `<span class="meter" role="img" aria-label="${n} of ${of} side wins">${Array.from({ length: of }, (_, q) => `<i class="${n > q ? 'on' : ''}"></i>`).join('')}</span>`;
 const blank = '<span class="blank"></span>';
 
+// What holds some platforms back: empty beds, wounded crew or damage. Nothing if they are making all they can.
+function missing(pls, cap) {
+  const hurt = pls.flatMap(q => q.crew).filter(id => G.crewById(S, id).hurt).length, out = pls.filter(q => q.out).length;
+  const empty = cap > pls.reduce((n, q) => n + q.crew.length, 0);
+  if (!hurt && !out && !empty) return null;
+  return { hurt, out, about: empty ? 'about ' : '', when: empty ? 'when full' : hurt && out ? 'when healed and repaired' : hurt ? 'when healed' : 'when repaired' };
+}
+// The same as small print, with what they would make otherwise.
+function held(pls, cap, value, still = false) {
+  const q = missing(pls, cap);
+  if (!q) return '';
+  const why = [q.hurt && `${q.hurt} wounded`, q.out && pls.length > 1 && `${q.out} damaged`].filter(Boolean).join(', ');
+  return `<br><small>${why ? `<span class="hurt">${why}</span>` : ''}${still ? 'still ' : q.about}${value} ${q.when}</small>`;
+}
 // What all the sectors make together. Tapping a department lists its crew.
 // Keeps big totals from pushing the top bar onto two lines.
 const short = n => n < 1e4 ? n : `${Math.floor(n / (n < 1e5 ? 100 : 1000)) / (n < 1e5 ? 10 : 1)}k`;
 const planText = () => G.planLimit(S) > 1 ? `${G.planLimit(S)} bridges at once` : 'one bridge at a time';
-const toNext = () => Math.floor(G.intelAt(G.totals(S).out[1]) % 1 * 100);
 function whole() {
-  const t = G.totals(S), full = G.baseWhenFull(S), all = G.platforms(S), posted = all.filter(q => q.pl.dept !== null);
-  const topped = posted.every(q => q.pl.crew.length === q.cap && !q.pl.out && !q.pl.crew.some(id => G.crewById(S, id).hurt));
+  const t = G.totals(S), full = G.baseWhenFull(S), all = G.platforms(S);
   const lvl = G.planLimit(S), up = G.INTEL[G.intelLevel(t.out[1])], fullLvl = G.intelFrom(full.out[1]);
   const row = (d, name, value) => {
     const q = all.filter(w => w.pl.dept === d), ids = q.flatMap(w => w.pl.crew), cap = q.reduce((n, w) => n + w.cap, 0);
     if (d === null && !q.length) return '';
-    const inner = `${d === null ? blank : icon(d)}<span><b>${name}</b> <small>${q.length ? `${ids.length} of ${cap} crew` : 'No platforms'}</small>${boxes(ids, cap)}</span><span><b>${value}</b>${d === null || !q.length ? '' : `<br><small>${ids.length === cap && full.out[d] === t.out[d] ? 'Full' : d === 1 && fullLvl === lvl ? `still ${lvl} when full` : `about ${d === 1 ? fullLvl : G.worth(d, full.out[d])} when full`}</small>`}</span>`;
+    const inner = `${d === null ? blank : icon(d)}<span><b>${name}</b> <small>${q.length ? `${ids.length} of ${cap} crew` : 'No platforms'}</small>${boxes(ids, cap)}</span><span><b>${value}</b>${d === null ? '' : held(q.map(w => w.pl), cap, d === 1 ? fullLvl : G.worth(d, full.out[d]), d === 1 && fullLvl === lvl)}</span>`;
     return d === null ? `<div>${inner}</div>` : `<button data-k="w${d}" data-do="crewOf" data-v="${d}">${inner}</button>`;
   };
   const mean = (d, title, text) => `<div>${icon(d)}<span><b>${title}</b><small>${text}</small></span></div>`;
+  const strike = all.filter(q => q.pl.dept === 0), later = missing(strike.map(q => q.pl), strike.reduce((n, q) => n + q.cap, 0));
   const more = G.crewToNext(S);
   const cure = G.RULES.healAt.find(n => t.out[4] < n);
   return `<section class="whole"><h2>Whole base</h2>
-    <div class="levels two"><div class="now"><span>Power now</span><b>${t.power}</b></div><div><span>Power with full crew</span><b>${topped ? '' : 'about '}${full.power}</b></div></div>
-    <div class="plats">${G.DEPTS.map((d, i) => row(i, d.name, i === 1 ? `Intel ${lvl}</b>${up ? `<span class="toward"><i style="width:${toNext()}%"></i></span>` : ''}<b>` : makes(i, t.out[i]))).join('')}${row(null, 'No department', 'Nothing')}</div>
+    <div class="levels ${later ? 'two' : 'one'}"><div class="now"><span>Power now</span><b>${t.power}</b></div>${later ? `<div><span>Power ${later.about ? 'with full crew' : later.when}</span><b>${later.about}${full.power}</b></div>` : ''}</div>
+    <div class="plats">${G.DEPTS.map((d, i) => row(i, d.name, i === 1 ? `Intel ${lvl}` : makes(i, t.out[i]))).join('')}${row(null, 'No department', 'Nothing')}</div>
     <h3>What this gets you</h3>
     <div class="means">
       ${mean(1, `Plan ${planText()}`, up ? `<b>About ${more} more crew</b> for Intel ${lvl + 1}, or fewer with good Intel grades.` : 'Your Intel is as high as it goes.')}
@@ -237,7 +250,7 @@ function raidFacts(o) {
 function ladder() {
   const lvl = G.intelLevel(G.totals(S).out[1]);
   return `<h3>Your Intel is ${G.planLimit(S)}</h3><p>You can plan ${planText()} in an operation. You always have ${G.RULES.baseIntel}, and your Intel crew add the rest. More of them, and better grades, raise it. Each point also adds something:</p>
-    <ul class="ladder">${G.INTEL.map((l, i) => `<li class="${i < lvl ? 'on' : i === lvl ? 'next' : ''}"><b>${G.RULES.baseIntel + 1 + i}</b><span>${l.does}</span><i>${i < lvl ? 'Active' : i === lvl ? `${toNext()}% there` : ''}</i></li>`).join('')}</ul>`;
+    <ul class="ladder">${G.INTEL.map((l, i) => `<li class="${i < lvl ? 'on' : i === lvl ? 'next' : ''}"><b>${G.RULES.baseIntel + 1 + i}</b><span>${l.does}</span><i>${i < lvl ? 'Active' : i === lvl ? 'Next' : ''}</i></li>`).join('')}</ul>`;
 }
 
 // Details of the platform selected on the sea chart. Sits under the chart, apart from the base-wide tabs.
@@ -293,7 +306,7 @@ const PANELS = {
     return `${base}${s ? `<h2>${G.SECTORS[view].name} platforms</h2><p class="muted">Each box is a bed. Tap a platform to change its department or crew.</p>
       <div class="plats">${s.plats.map((pl, i) => {
         const d = pl.dept, cap = s.p.isl[i][2];
-        return `<button data-k="p${view}-${i}" data-do="show" data-v="${view}-${i}" aria-pressed="${sel === i}">${d === null ? blank : icon(d)}<span><b>${d === null ? 'No department' : G.DEPTS[d].name}</b> <small>${pl.crew.length} of ${cap} crew</small>${boxes(pl.crew, cap)}</span><span>${d === null ? 'Nothing' : `<b>${pl.out ? 'Damaged' : makes(d, G.output(S, s, i), s, i)}</b><br><small>${pl.crew.length < cap || pl.out ? `about ${G.platWorth(S, s, i, d, G.whenFull(S, s, i))} when full` : 'Full'}</small>`}</span></button>`;
+        return `<button data-k="p${view}-${i}" data-do="show" data-v="${view}-${i}" aria-pressed="${sel === i}">${d === null ? blank : icon(d)}<span><b>${d === null ? 'No department' : G.DEPTS[d].name}</b> <small>${pl.crew.length} of ${cap} crew</small>${boxes(pl.crew, cap)}</span><span>${d === null ? 'Nothing' : `<b>${pl.out ? 'Damaged' : makes(d, G.output(S, s, i), s, i)}</b>${held([pl], cap, G.platWorth(S, s, i, d, G.whenFull(S, s, i)))}`}</span></button>`;
       }).join('')}</div>` : ''}`;
   },
   crew() {
