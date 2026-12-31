@@ -29,9 +29,6 @@ export const RULES = {
   raidFrom: 2, raidEvery: [3, 5], warn: 1,
   raidDiff: 0.7, raidMoves: 1, raidSteps: [0.75, 1, 1.5], raidOut: 3,
   sideMin: 0.45, sideMax: 0.95,
-  // The Lab offers upgrades two at a time, in the order of TECH, and buying one gives up the other. Set labPairs to false
-  // to sell them all separately again, at their plain price.
-  labPairs: true, pairPrice: 2,
   // Teams, from the start of the campaign to the end: how many people, and the grade their leader needs. Then the days
   // they are away, and the experience each brings back from a win in the skill they went for.
   teamSize: { side: [2, 4], story: [3, 6] }, teamGrade: [3.2, 5.8], awayDays: { side: 2, story: 4 }, teamXp: 3,
@@ -78,31 +75,39 @@ export const INTEL = [
 ];
 
 // Each upgrade adds its fx to the running totals that bonus() reads.
+export const BRANCHES = [
+  { id: 'strike', name: 'Strike', does: 'More power' },
+  { id: 'scouting', name: 'Scouting', does: 'Better jobs and safer defences' },
+  { id: 'crew', name: 'Crew', does: 'More people, and better ones' },
+  { id: 'base', name: 'Base', does: 'Platforms that make more' },
+  { id: 'safety', name: 'Safety', does: 'Fewer wounds and more second chances' },
+];
+// The research tree: each branch is bought in the order listed here.
 export const TECH = [
-  { id: 'suits', name: 'Night suits', rp: 40, fx: { power: 8 }, does: '+8 operation power' },
-  { id: 'spotter', name: 'Spotter planes', rp: 80, fx: { scouts: 1 }, does: 'One more side operation to choose from each day' },
-  { id: 'bunks', name: 'Double bunks', rp: 130, fx: { barracks: 8 }, does: 'Barracks hold 8 more crew' },
-  { id: 'nets', name: 'Salvage nets', rp: 200, fx: { supply: 0.1 }, does: 'Supply platforms make 10% more' },
-  { id: 'manual', name: 'Drill manual', rp: 300, fx: { train: 0.25 }, does: 'Crew gain experience 25% faster' },
-  { id: 'truss', name: 'Steel trusses', rp: 420, fx: { link: 0.1 }, does: 'Each bridge between matching departments adds 10 points more' },
-  { id: 'engines', name: 'Quiet engines', rp: 560, fx: { strike: 0.05 }, does: 'Strike platforms make 5% more' },
-  { id: 'radio', name: 'Pirate radio', rp: 720, fx: { recruits: 1 }, does: 'One more recruit from every recruiting job' },
-  { id: 'lights', name: 'Searchlights', rp: 900, fx: { raidMoves: 1 }, does: 'One more spare move in every attack' },
-  { id: 'surgeon', name: 'Field surgeons', rp: 1100, fx: { heal: 1 }, does: 'Wounds heal 1 day sooner' },
-  { id: 'press', name: 'Printing press', rp: 1350, fx: { lab: 0.15 }, does: 'Lab platforms make 15% more' },
-  { id: 'hover', name: 'Armoured hovercraft', rp: 1650, fx: { power: 35 }, does: '+35 operation power' },
-  { id: 'sonar', name: 'Deep sonar', rp: 2000, fx: { warn: 1 }, does: 'Spot attacks 1 day sooner' },
-  { id: 'cranes', name: 'Cargo cranes', rp: 2400, fx: { supply: 0.15 }, does: 'Supply platforms make 15% more' },
-  { id: 'academy', name: 'Floating academy', rp: 3400, fx: { train: 0.35 }, does: 'Crew gain experience another 35% faster' },
-  { id: 'exam', name: 'Entrance exam', rp: 4200, fx: { talent: 1 }, does: 'New recruits are one grade better at their best skill' },
-  { id: 'hammocks', name: 'Hammock deck', rp: 5200, fx: { barracks: 12 }, does: 'Barracks hold 12 more crew' },
-  { id: 'armour', name: 'Ceramic armour', rp: 6400, fx: { strike: 0.08 }, does: 'Strike platforms make 8% more' },
-  { id: 'cables', name: 'Suspension cables', rp: 8000, fx: { link: 0.1 }, does: 'Each bridge between matching departments adds another 10 points' },
-  { id: 'decoys', name: 'Decoy boats', rp: 10000, fx: { raidMoves: 1 }, does: 'Another spare move in every attack' },
-  { id: 'medics', name: 'Medics aboard', rp: 12500, fx: { safe: 1 }, does: 'One fewer person is wounded when an operation fails' },
-  { id: 'flagship', name: 'A flagship of your own', rp: 15500, fx: { power: 120 }, does: '+120 operation power' },
-  { id: 'plans', name: 'Backup plans', rp: 19000, fx: { undos: 2 }, does: 'Two more undos in every operation' },
-  { id: 'tower', name: 'Signal tower', rp: 24000, fx: { intel: 0.2, strike: 0.1 }, does: 'Strike platforms make 10% more, and Intel 20% more' },
+  { in: 'strike', id: 'suits', name: 'Night suits', rp: 80, fx: { power: 8 }, does: '+8 operation power' },
+  { in: 'strike', id: 'engines', name: 'Quiet engines', rp: 1120, fx: { strike: 0.05 }, does: 'Strike platforms make 5% more' },
+  { in: 'strike', id: 'hover', name: 'Armoured hovercraft', rp: 3300, fx: { power: 35 }, does: '+35 operation power' },
+  { in: 'strike', id: 'armour', name: 'Ceramic armour', rp: 12800, fx: { strike: 0.08 }, does: 'Strike platforms make 8% more' },
+  { in: 'strike', id: 'flagship', name: 'A flagship of your own', rp: 31000, fx: { power: 120 }, does: '+120 operation power' },
+  { in: 'scouting', id: 'spotter', name: 'Spotter planes', rp: 160, fx: { scouts: 1 }, does: 'One more side operation to choose from each day' },
+  { in: 'scouting', id: 'lights', name: 'Searchlights', rp: 1800, fx: { raidMoves: 1 }, does: 'One more spare move in every attack' },
+  { in: 'scouting', id: 'sonar', name: 'Deep sonar', rp: 4000, fx: { warn: 1 }, does: 'Spot attacks 1 day sooner' },
+  { in: 'scouting', id: 'decoys', name: 'Decoy boats', rp: 20000, fx: { raidMoves: 1 }, does: 'Another spare move in every attack' },
+  { in: 'scouting', id: 'tower', name: 'Signal tower', rp: 48000, fx: { intel: 0.2, strike: 0.1 }, does: 'Strike platforms make 10% more, and Intel 20% more' },
+  { in: 'crew', id: 'bunks', name: 'Double bunks', rp: 260, fx: { barracks: 8 }, does: 'Barracks hold 8 more crew' },
+  { in: 'crew', id: 'manual', name: 'Drill manual', rp: 600, fx: { train: 0.25 }, does: 'Crew gain experience 25% faster' },
+  { in: 'crew', id: 'radio', name: 'Pirate radio', rp: 1440, fx: { recruits: 1 }, does: 'One more recruit from every recruiting job' },
+  { in: 'crew', id: 'academy', name: 'Floating academy', rp: 6800, fx: { train: 0.35 }, does: 'Crew gain experience another 35% faster' },
+  { in: 'crew', id: 'exam', name: 'Entrance exam', rp: 8400, fx: { talent: 1 }, does: 'New recruits are one grade better at their best skill' },
+  { in: 'crew', id: 'hammocks', name: 'Hammock deck', rp: 10400, fx: { barracks: 12 }, does: 'Barracks hold 12 more crew' },
+  { in: 'base', id: 'nets', name: 'Salvage nets', rp: 400, fx: { supply: 0.1 }, does: 'Supply platforms make 10% more' },
+  { in: 'base', id: 'truss', name: 'Steel trusses', rp: 840, fx: { link: 0.1 }, does: 'Each bridge between matching departments adds 10 points more' },
+  { in: 'base', id: 'press', name: 'Printing press', rp: 2700, fx: { lab: 0.15 }, does: 'Lab platforms make 15% more' },
+  { in: 'base', id: 'cranes', name: 'Cargo cranes', rp: 4800, fx: { supply: 0.15 }, does: 'Supply platforms make 15% more' },
+  { in: 'base', id: 'cables', name: 'Suspension cables', rp: 16000, fx: { link: 0.1 }, does: 'Each bridge between matching departments adds another 10 points' },
+  { in: 'safety', id: 'surgeon', name: 'Field surgeons', rp: 400, fx: { heal: 1 }, does: 'Wounds heal 1 day sooner' },
+  { in: 'safety', id: 'medics', name: 'Medics aboard', rp: 9000, fx: { safe: 1 }, does: 'One fewer person is wounded when an operation fails' },
+  { in: 'safety', id: 'plans', name: 'Backup plans', rp: 30000, fx: { undos: 2 }, does: 'Two more undos in every operation' },
 ];
 
 const FIRST = `Copper Quiet Salt Lucky Iron Velvet Crooked Early Tin Amber Stubborn Paper Silver Rusty Polite Midnight Loud Gentle
@@ -250,9 +255,10 @@ export function checkSector(S, k) {
 }
 
 export const has = (S, id) => S.tech.includes(id);
-// The upgrade that this one is chosen over, if the Lab sells them in pairs, and what it costs.
-export const rival = t => RULES.labPairs ? TECH[TECH.indexOf(t) ^ 1] : null;
-export const price = t => t.rp * (RULES.labPairs ? RULES.pairPrice : 1);
+export const branch = id => TECH.filter(t => t.in === id);
+// The upgrade that has to come before this one.
+export const after = t => { const row = branch(t.in); return row[row.indexOf(t) - 1]; };
+export const open = (S, t) => !has(S, t.id) && (!after(t) || has(S, after(t).id));
 export const bonus = (S, key) => TECH.reduce((n, t) => t.fx[key] && has(S, t.id) ? n + t.fx[key] : n, 0);
 // Story operations in the sectors before k, and the one the campaign has reached: { k, i, of }.
 export const before = (S, k) => S.chapters.slice(0, k).reduce((n, c) => n + c.ops.length, 0);
@@ -824,8 +830,8 @@ export function endDay(S) {
 
 export function research(S, id) {
   const t = TECH.find(q => q.id === id);
-  if (!t || has(S, id) || (rival(t) && has(S, rival(t).id)) || S.rp < price(t)) return false;
-  S.rp -= price(t);
+  if (!t || !open(S, t) || S.rp < t.rp) return false;
+  S.rp -= t.rp;
   S.tech.push(id);
   note(S, `${t.name} is ready: ${t.does[0].toLowerCase() + t.does.slice(1)}.`, true);
   return true;

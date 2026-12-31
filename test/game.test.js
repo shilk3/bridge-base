@@ -245,7 +245,7 @@ test('recruits with no room pay for passage', () => {
   assert.equal(S.funds, funds + r.cash + r.income);
 });
 test('every upgrade changes something', () => {
-  for (const t of G.TECH) { const S = built(); S.rp = 1e6; assert.ok(G.research(S, t.id)); for (const [k, v] of Object.entries(t.fx)) assert.equal(G.bonus(S, k), v); assert.equal(G.research(S, t.id), false); }
+  for (const t of G.TECH) { const S = built(); S.rp = 1e6; const row = G.branch(t.in); S.tech = row.slice(0, row.indexOf(t)).map(q => q.id); const was = Object.keys(t.fx).map(k => G.bonus(S, k)); assert.ok(G.research(S, t.id)); Object.entries(t.fx).forEach(([k, v], i) => assert.ok(Math.abs(G.bonus(S, k) - was[i] - v) < 1e-9)); assert.equal(G.research(S, t.id), false); }
   const S = built(); G.setDept(S, 0, 0, 3); G.assign(S, 0, 0, S.crew[0].id);
   const was = G.output(S, S.sectors[0], 0); S.tech = ['nets', 'cranes'];
   assert.ok(Math.abs(G.output(S, S.sectors[0], 0) - was * 1.25) < 1e-9);
@@ -723,18 +723,17 @@ test('a save from before teams still works', () => {
   const same = JSON.stringify(S); G.migrate(S); assert.equal(JSON.stringify(S), same);
 });
 
-test('upgrades come in pairs, and buying one shuts out the other', () => {
-  assert.equal(G.TECH.length % 2, 0);
-  for (const t of G.TECH) { assert.equal(G.rival(G.rival(t)), t); assert.notEqual(G.rival(t), t); }
-  const S = built(), [a, b] = G.TECH;
-  S.rp = G.price(a) - 1;
-  assert.equal(G.research(S, a.id), false);
-  S.rp = 1e6;
-  assert.ok(G.research(S, a.id));
-  assert.equal(S.rp, 1e6 - a.rp * G.RULES.pairPrice);
-  assert.equal(G.research(S, b.id), false);
-  G.RULES.labPairs = false;
-  try { assert.ok(G.research(S, b.id)); assert.equal(S.rp, 1e6 - a.rp * G.RULES.pairPrice - b.rp); } finally { G.RULES.labPairs = true; }
+test('each branch of the research tree is bought in order, and nothing is shut off', () => {
+  assert.equal(G.BRANCHES.flatMap(b => G.branch(b.id)).length, G.TECH.length);
+  const S = built(); S.rp = 1e6;
+  for (const b of G.BRANCHES) {
+    const row = G.branch(b.id);
+    assert.ok(row.length && row.every((t, i) => !i || t.rp > row[i - 1].rp), b.id);
+    for (const t of row.slice(1)) assert.equal(G.research(S, t.id), false, 'not before the one in front');
+    S.rp = row[0].rp - 1; assert.equal(G.research(S, row[0].id), false); S.rp = 1e6;
+  }
+  for (const t of G.TECH) { const rp = S.rp; assert.ok(G.research(S, t.id)); assert.equal(S.rp, rp - t.rp); assert.equal(G.research(S, t.id), false); }
+  assert.equal(S.tech.length, G.TECH.length);
 });
 
 test('experience past the next grade in a converted save becomes the grade', () => {

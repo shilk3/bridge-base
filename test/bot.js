@@ -34,7 +34,6 @@ export function play(skill = 0.8, maxDays = 3000, watch = () => {}) {
     }
   };
   let staffed = 0;
-  const taste = Object.fromEntries(G.TECH.map(t => [t.id, Math.random()])); // which of two upgrades it prefers
   while (!S.won && S.day < maxDays) {
     const k = S.sectors.length - 1, last = S.sectors[k];
     if (!last.solved) { last.vals = [...last.p.sol]; G.checkSector(S, k); tally.base++; staffed = 0; }
@@ -43,7 +42,8 @@ export function play(skill = 0.8, maxDays = 3000, watch = () => {}) {
     // Reshuffling everyone is slow, so do it now and then and just post newcomers in between.
     if (S.day - staffed >= (S.crew.length < 20 ? 5 : 20)) { G.autoStaff(S); staffed = S.day; } else G.postIdle(S);
     school();
-    for (const t of G.TECH) if (!G.rival(t) || taste[t.id] > taste[G.rival(t).id]) G.research(S, t.id);
+    // The cheapest upgrade on offer, whatever branch it is on.
+    for (let t; t = G.TECH.filter(q => G.open(S, q)).sort((a, b) => a.rp - b.rp)[0];) if (!G.research(S, t.id)) break;
     watch(S);
     if (G.raidDue(S)) { settle(G.raidOp(S), 'raid'); continue; }
     const story = G.storyOp(S);

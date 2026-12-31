@@ -12,7 +12,7 @@ let S, view = 0, tab = 'ops', sel = null, manual = false, msg = '', undo = [], c
 let old = null, older = false, logY = 0; // the old report being read, whether all are listed, and where the list was
 let show = 'all', sortBy = null, sortUp = false, picked = new Set(); // the Crew screen: who is listed, in what order, and who is selected
 let squad = null, later = false; // the team being chosen: { v: which operation, ids: who, at: the place being filled }
-let choice = ''; // the upgrade being confirmed in the Lab
+let looking = {}; // the upgrade being read about on each branch of the Lab, if not the next one
 let moving = false, moveNote = '', codeShown = '', incoming = null; // moving a save, in the menu
 
 const current = () => S.mission || S.sectors[view];
@@ -328,6 +328,9 @@ function person(c, d, act, on, by = []) {
   return `<button data-k="c${c.id}" data-do="${act}" data-v="${c.id}" aria-pressed="${on}"><span><b>${esc(c.name)}</b><small><u class="${d >= 0 ? `bd${d}` : ''}">${d >= 0 ? G.DEPTS[d].name : c.out ? 'Away' : 'Barracks'}${c.apt[d] === top ? ' ✓' : ''}</u>${d >= 0 ? ` ${c.apt[d] < 6 ? `${Math.floor(c.xp[d])}/${G.RULES.grow[c.apt[d]]}` : 'Top grade'}` : ''}${G.ready(c) ? d >= 0 && G.settling(c, d) ? ' <em>Starts tomorrow</em>' : '' : ` <em>${state(c).replace(/^Away, (\d+ days?)/, '$1 left')}</em>`}</small></span>${c.apt.map((a, k) => `<i class="${a === top ? 'top' : ''} ${by.includes(k) ? 'by' : ''} ${d === k ? `bd${k}` : ''}" title="${G.DEPTS[k].name}">${G.GRADES[a]}</i>`).join('')}</button>`;
 }
 
+// A price that fits on a small platform, such as 840, 1.1k or 38k.
+const price = n => n < 1000 ? n : `${n < 1e4 ? Math.round(n / 100) / 10 : Math.round(n / 1000)}k`;
+
 const PANELS = {
   ops() {
     if (S.log[old]?.report) return summary(S.log[old].report, true);
@@ -385,18 +388,14 @@ const PANELS = {
       ${picked.size ? `<div class="mover" role="group" aria-label="Move selected crew"><div class="split"><b>Move ${picked.size} crew to</b><button data-k="unpick" data-do="unpick">Cancel</button></div><div class="to">${G.DEPTS.map((d, i) => { const has = all.some(q => q.pl.dept === i), n = beds(i); return `<button class="bd${i}" data-k="to${i}" data-do="moveTo" data-v="${i}" ${has ? '' : 'disabled'}>${icon(i)}<b>${d.name}</b><span>${has ? n ? `${n} free` : 'Swap' : 'None'}</span></button>`; }).join('')}<button data-k="toidle" data-do="moveTo" data-v="">${blank}<b>Barracks</b><span>Rest</span></button></div></div>` : ''}`;
   },
   lab() {
-    return `<h2>Lab</h2><p class="muted">You have ${Math.floor(S.rp)} research. Lab crew add ${G.totals(S).out[2]} a day.</p>
-      ${G.RULES.labPairs ? '<p>Upgrades come in pairs. <b>Choosing one gives up the other</b> for the rest of the campaign.</p>' : ''}
-      <ul class="list">${G.TECH.filter(t => !G.has(S, t.id) && !(G.rival(t) && G.has(S, G.rival(t).id))).map(t => {
-        const other = G.rival(t), buy = `<button data-k="t${t.id}" data-do="${other ? 'choose' : 'tech'}" data-v="${t.id}" ${S.rp >= G.price(t) ? '' : 'disabled'}>${G.price(t)} research</button>`;
-        if (!other) return `<li class="row"><div><h3>${t.name}</h3><p>${t.does}</p></div>${buy}</li>`;
-        const first = G.TECH.indexOf(t) < G.TECH.indexOf(other), sure = [t, other].find(q => q.id === choice);
-        const card = `<div><h3>${t.name}</h3><p>${t.does}</p>${buy}</div>`;
-        if (!sure) return first ? `<li class="pair">${card}<i>or</i>` : `${card}</li>`;
-        const loser = sure === t ? other : t;
-        return first ? `<li class="sure"><h3>Choose ${sure.name}?</h3><p>${sure.does}. You give up ${loser.name} for good.</p><div class="acts"><button class="go" data-k="buy" data-do="tech" data-v="${sure.id}">Yes, spend ${G.price(sure)}</button><button data-k="unchoose" data-do="choose" data-v="">Cancel</button></div></li>` : '';
-      }).join('')}</ul>
-      ${S.tech.length ? `<h2 class="band">Upgrades you have</h2><ul class="list">${G.TECH.filter(t => G.has(S, t.id)).map(t => `<li class="row"><div><h3>${t.name}</h3><p>${t.does}</p>${G.rival(t) && !G.has(S, G.rival(t).id) ? `<p class="muted">Chosen over ${G.rival(t).name}</p>` : ''}</div><span class="odds">Ready</span></li>`).join('')}</ul>` : ''}`;
+    return `<h2>Lab</h2><p>You have <b>${Math.floor(S.rp)} research</b>, and your Lab crew add ${G.totals(S).out[2]} a day. Each branch is unlocked from left to right. Tap a platform to see what it does.</p>
+      ${G.BRANCHES.map(b => {
+        const row = G.branch(b.id), next = row.find(t => G.open(S, t)), t = row.find(q => q.id === looking[b.id]) || next || row.at(-1);
+        const mine = G.has(S, t.id), ready = G.open(S, t), short1 = t.rp - Math.floor(S.rp);
+        return `<section class="branch"><div class="split"><h3>${b.name}</h3><small>${row.filter(q => G.has(S, q.id)).length} of ${row.length}</small></div><p class="muted">${b.does}</p>
+          <div class="tree">${row.map(q => { const got = G.has(S, q.id), on = G.open(S, q); return `<button class="${got ? 'got' : on ? 'on' : ''}" data-k="t${q.id}" data-do="look" data-v="${q.id}" aria-pressed="${q === t}" aria-label="${q.name}, ${got ? 'ready' : `${q.rp} research${on ? '' : ', locked'}`}">${got ? '✓' : price(q.rp)}</button>`; }).join('')}</div>
+          <div class="tech"><div><b>${t.name}</b><p>${t.does}</p></div>${mine ? '<span class="odds">Ready</span>' : ready ? `<button class="go" data-k="buy${b.id}" data-do="tech" data-v="${t.id}" ${short1 > 0 ? 'disabled' : ''}>${short1 > 0 ? `Needs ${t.rp}` : `Spend ${t.rp}`}</button>` : `<span class="muted">${t.rp} research, after ${G.after(t).name}</span>`}</div></section>`;
+      }).join('')}`;
   },
 };
 
@@ -515,7 +514,7 @@ function fresh() {
 }
 const ACT = {
   sector: v => { view = +v; sel = null; undo = []; msg = ''; },
-  tab: v => { squad = null; choice = ''; if (report()) ACT.home(); document.body.style.minHeight = ''; tab = v; picked.clear(); msg = ''; if (phone.matches) scrollTo(0, 0); },
+  tab: v => { squad = null; looking = {}; if (report()) ACT.home(); document.body.style.minHeight = ''; tab = v; picked.clear(); msg = ''; if (phone.matches) scrollTo(0, 0); },
   open: () => { if (G.openSector(S)) { undo = []; msg = ''; tab = 'base'; } },
   openNext: () => {
     if (!G.openSector(S)) return;
@@ -613,8 +612,8 @@ const ACT = {
   fill: () => G.fill(S, view, sel),
   in: v => G.assign(S, view, sel, +v),
   out: v => G.unassign(S, +v),
-  choose: v => { choice = v; },
-  tech: v => { G.research(S, v); choice = ''; },
+  look: v => { looking[G.TECH.find(t => t.id === v).in] = v; },
+  tech: v => { if (G.research(S, v)) delete looking[G.TECH.find(t => t.id === v).in]; },
   new: () => { confirmNew = true; },
   keep: () => { confirmNew = false; },
   new2: () => { S = G.newGame(); fresh(); },
