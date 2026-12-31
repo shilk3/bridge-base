@@ -10,7 +10,7 @@ const C = 100, mid = v => v * C + C / 2;
 
 let S, view = 0, tab = 'ops', sel = null, manual = false, msg = '', undo = [], confirmNew = false, confirmQuit = false, jump = '';
 let old = null, older = false, logY = 0; // the old report being read, whether all are listed, and where the list was
-let show = 'all', sortBy = null, picked = new Set(); // the Crew screen: who is listed, in what order, and who is selected
+let show = 'all', sortBy = null, sortUp = false, picked = new Set(); // the Crew screen: who is listed, in what order, and who is selected
 let squad = null, later = false; // the team being chosen: { v: which operation, ids: who, at: the place being filled }
 let choice = ''; // the upgrade being confirmed in the Lab
 let moving = false, moveNote = '', codeShown = '', incoming = null; // moving a save, in the menu
@@ -297,17 +297,20 @@ function teamLine(o) {
   const all = o.team.every(p => S.crew.some(c => G.ready(c) && G.meets(c, p))), away = some(G.awayFor(o), 'day');
   return `<div class="team"><span>Team, away ${away}</span>${o.team.map(p => needs(p)).join('')}</div>${all ? G.pickTeam(S, o) ? '' : '<p class="muted">You don’t have enough different people ready for this team.</p>' : '<p class="muted">Nobody ready can fill the red places.</p>'}`;
 }
+// Each place starts sorted by the skill it needs.
+const unsort = () => { squad.by = undefined; squad.up = false; };
 // Choosing who goes.
 function muster() {
   const o = opOf(squad.v), { ids, at } = squad, place = o.team[at], who = ids.filter(Boolean), full = !ids.includes(null);
   const t = G.without(S, []), u = G.without(S, who), days = some(G.awayFor(o), 'day'), posts = new Map(G.platforms(S).flatMap(q => q.pl.crew.map(id => [id, q.pl.dept])));
   const able = S.crew.filter(c => G.meets(c, place) && (ids[at] === c.id || !ids.includes(c.id))), sum = c => place.reduce((n, [d]) => n + c.apt[d], 0);
-  const list = able.filter(G.ready).sort((a, b) => sum(b) - sum(a)), busy = able.length - list.length;
+  const by = squad.by === undefined ? place.length > 1 ? null : place[0][0] : squad.by;
+  const list = bySkill(able.filter(G.ready).sort((a, b) => sum(b) - sum(a)), by, squad.up), busy = able.length - list.length;
   const best = list.length ? null : S.crew.filter(c => G.ready(c) && !ids.includes(c.id)).sort((a, b) => sum(b) - sum(a))[0];
   return `<h2>${o.name}</h2><p>Choose who goes. They are away for ${days}, win or lose, and their posts make nothing until they are back. A win teaches them the skills they went for. If you fail, they are the ones who get hurt.</p>
     <ol class="places" id="places">${o.team.map((p, n) => `<li><button data-k="place${n}" data-do="place" data-v="${n}" aria-pressed="${n === at}">${needs(p)}<span>${ids[n] ? esc(G.crewById(S, ids[n]).name) : 'Choose'}</span></button></li>`).join('')}</ol>
     <h3>${inWords(place)}, or better</h3>
-    ${list.length ? `<div class="staff"><div class="head"><span></span>${G.DEPTS.map((_, i) => icon(i)).join('')}</div>${list.map(c => person(c, posts.get(c.id), 'join', ids[at] === c.id, place.map(([d]) => d))).join('')}</div>`
+    ${list.length ? `<div class="staff"><div class="head"><small>Tap a skill to sort</small>${skills('order', by, squad.up)}</div>${list.map(c => person(c, posts.get(c.id), 'join', ids[at] === c.id, place.map(([d]) => d))).join('')}</div>`
       : `<p>Nobody else ready can do this.${best ? ` The closest is ${esc(best.name)}, with ${place.map(([d]) => `${G.GRADES[best.apt[d]]} in ${G.DEPTS[d].name}`).join(' and ')}.` : ''}</p>`}
     ${busy ? `<p class="muted">${busy} more could, but ${busy > 1 ? 'are' : 'is'} away or wounded.</p>` : ''}
     <h3>Your base while they’re away</h3>
@@ -315,6 +318,10 @@ function muster() {
     <p class="muted">This operation still gets the undos and Intel you have now.</p>
     <div class="sendoff"><button class="go" data-k="launch" data-do="launch" ${full ? '' : 'disabled'}>${full ? 'Launch' : `${who.length} of ${ids.length} chosen`}</button><button data-k="disband" data-do="disband">Back</button></div>`;
 }
+// The skills along the top of a list of crew. Tapping one sorts by it: best first, then lowest first, then as it was.
+const skills = (act, by, up) => G.DEPTS.map((d, i) => { const on = by === i, how = `Sort by ${d.name}${on ? up ? ', lowest first' : ', best first' : ''}`; return `<button data-k="sort${i}" data-do="${act}" data-v="${i}" aria-pressed="${on}" aria-label="${how}" title="${how}">${icon(i)}<span aria-hidden="true">${on ? up ? '▲' : '▼' : ''}</span></button>`; }).join('');
+const nextSort = (by, up, d) => by !== d ? [d, false] : up ? [null, false] : [d, true];
+const bySkill = (list, d, up) => d === null ? list : list.sort((a, b) => (b.apt[d] - a.apt[d]) * (up ? -1 : 1));
 // Someone in a list: their job, experience and grades. by marks the skills that matter.
 function person(c, d, act, on, by = []) {
   const top = Math.max(...c.apt);
@@ -365,14 +372,14 @@ const PANELS = {
     const views = [['all', 'All'], ...G.DEPTS.map((d, i) => [`${i}`, d.name]), ['idle', 'Barracks'], ['gone', 'Away'], ['hurt', 'Wounded'], ['misfit', 'Better at another job']];
     const list = S.crew.filter(is(show));
     if (show === 'misfit') list.sort((a, b) => gap(b) - gap(a));
-    if (sortBy !== null) list.sort((a, b) => b.apt[sortBy] - a.apt[sortBy]);
+    bySkill(list, sortBy, sortUp);
     const beds = d => all.filter(q => q.pl.dept === d).reduce((n, q) => n + q.cap - q.pl.crew.length, 0);
     return `<h2>Crew</h2><p>You have ${S.crew.length} crew, and room for ${room} more. Recruits come from solving operations.</p>
       ${postButton()}
       <h3 id="showing">Show</h3><div class="chips" role="group" aria-labelledby="showing">${views.map(([v, n]) => `<button class="${v >= 0 ? `bd${v}` : v === 'misfit' ? 'wide' : ''}" data-k="f${v}" data-do="crewOf" data-v="${v}" aria-pressed="${show === v}">${n} <b>${S.crew.filter(is(v)).length}</b></button>`).join('')}</div>
-      <p class="muted">Tap a skill to sort by it. Tap people to select them, then choose where they go. The coloured grade is for the job they have now, and a tick means it’s their best skill. Numbers such as 5/16 are experience towards their next grade.</p>
+      <p class="muted">Tap a skill to sort by it, and again for lowest first. Tap people to select them, then choose where they go. The coloured grade is for the job they have now, and a tick means it’s their best skill. Numbers such as 5/16 are experience towards their next grade.</p>
       <p class="muted"><b>Changing department costs a day.</b> People make nothing on their first day in a new one.</p>
-      <div class="staff"><div class="head"><button data-k="pickall" data-do="pickAll" ${list.length ? '' : 'disabled'}>${list.length && list.every(c => picked.has(c.id)) ? 'Select none' : 'Select all'}</button>${G.DEPTS.map((d, i) => `<button data-k="sort${i}" data-do="sort" data-v="${i}" aria-pressed="${sortBy === i}" aria-label="Sort by ${d.name}" title="Sort by ${d.name}">${icon(i)}<span aria-hidden="true">${sortBy === i ? '▼' : ''}</span></button>`).join('')}</div>
+      <div class="staff"><div class="head"><button data-k="pickall" data-do="pickAll" ${list.length ? '' : 'disabled'}>${list.length && list.every(c => picked.has(c.id)) ? 'Select none' : 'Select all'}</button>${skills('sort', sortBy, sortUp)}</div>
       ${list.map(c => person(c, posts.get(c.id), 'pick', picked.has(c.id), sortBy === null ? [] : [sortBy])).join('') || '<p>Nobody here.</p>'}</div>
       ${picked.size ? `<div class="mover" role="group" aria-label="Move selected crew"><div class="split"><b>Move ${picked.size} crew to</b><button data-k="unpick" data-do="unpick">Cancel</button></div><div class="to">${G.DEPTS.map((d, i) => { const has = all.some(q => q.pl.dept === i), n = beds(i); return `<button class="bd${i}" data-k="to${i}" data-do="moveTo" data-v="${i}" ${has ? '' : 'disabled'}>${icon(i)}<b>${d.name}</b><span>${has ? n ? `${n} free` : 'Swap' : 'None'}</span></button>`; }).join('')}<button data-k="toidle" data-do="moveTo" data-v="">${blank}<b>Barracks</b><span>Rest</span></button></div></div>` : ''}`;
   },
@@ -501,7 +508,7 @@ function cycle(e) {
 // Back to the first screen, after the whole game has been replaced.
 function fresh() {
   old = null; older = false; squad = null; later = false;
-  view = 0; sel = null; tab = 'ops'; undo = []; msg = ''; confirmQuit = false; show = 'all'; sortBy = null; picked.clear(); incoming = null;
+  view = 0; sel = null; tab = 'ops'; undo = []; msg = ''; confirmQuit = false; show = 'all'; sortBy = null; sortUp = false; picked.clear(); incoming = null;
   document.body.style.minHeight = '';
   ACT.unmenu(); scrollTo(0, 0);
 }
@@ -528,11 +535,11 @@ const ACT = {
     const s = S.sectors[view]; undo.push([...s.vals]); s.vals = s.vals.map(() => 0); msg = '';
   },
   op: v => { const op = opOf(v); if (op && G.strong(S, op)) { logY = scrollY; squad = { v, ids: op.team.map(() => null), at: 0 }; msg = ''; scrollTo(0, 0); } },
-  place: v => { squad.at = +v; },
+  place: v => { squad.at = +v; unsort(); },
   join: v => {
     const { ids, at } = squad, on = ids[at] !== +v;
     ids[at] = on ? +v : null;
-    if (on && ids.includes(null)) { squad.at = ids.indexOf(null); jump = 'places'; }
+    if (on && ids.includes(null)) { squad.at = ids.indexOf(null); unsort(); jump = 'places'; }
   },
   disband: () => { squad = null; requestAnimationFrame(() => scrollTo(0, logY)); },
   launch: () => { if (G.startOp(S, opOf(squad.v), squad.ids)) { squad = null; msg = ''; undo = []; confirmQuit = false; scrollTo(0, 0); } },
@@ -566,7 +573,12 @@ const ACT = {
   },
   show: v => { [view, sel] = v.split('-').map(Number); undo = []; msg = ''; tab = 'base'; jump = 'card'; },
   crewOf: v => { if (tab !== 'crew') ACT.tab('crew'); show = v; picked.clear(); msg = ''; },
-  sort: v => { sortBy = sortBy === +v ? null : +v; },
+  sort: v => { [sortBy, sortUp] = nextSort(sortBy, sortUp, +v); },
+  order: v => {
+    const place = opOf(squad.v).team[squad.at], own = place.length > 1 ? null : place[0][0];
+    [squad.by, squad.up] = nextSort(squad.by === undefined ? own : squad.by, squad.up, +v);
+    if (squad.by === null) unsort();
+  },
   pick: v => { if (!picked.delete(+v)) picked.add(+v); msg = ''; },
   pickAll: () => {
     const ids = [...document.querySelectorAll('[data-do=pick]')].map(q => +q.dataset.v), all = ids.every(id => picked.has(id));
