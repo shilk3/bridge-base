@@ -2,7 +2,7 @@
 // A campaign uses some of each chapter's operations, in this order, and always ends with the last one.
 export const CHAPTERS = [
   { plot: 'The Corrigan Line owns every ship in the strait. You own seven platforms and a borrowed boat.', ops: [
-    ['A light in the fog', 'A fishing boat has lost its engine in Corrigan water. Reach the crew before a patrol does.'],
+    ['A light on the water', 'A fishing boat has lost its engine in Corrigan water. Reach the crew before a patrol does.'],
     ['Borrowed radio', 'The harbour office throws nothing away. Collect a transmitter it has forgotten it owns.'],
     ['Fresh water', 'Corrigan has shut the only water pipe to the shoal. Open it again, quietly.'],
     ['The cook’s sister', 'Your cook has family aboard a labour barge. Bring back everyone who wants to leave.'],
@@ -67,7 +67,7 @@ export const CHAPTERS = [
     ['The turncoat gunner', 'She will come over, but only if her whole gun crew can come too.'],
     ['Empty barrels', 'Three hundred of them, painted to look like mines. Set them out before dawn.'],
     ['A message for the convoy', 'Send its captains a letter each, telling them the truth about their pay.'],
-    ['Borrowed fog', 'Three old smoke machines, one theatre company, and a very narrow channel.'],
+    ['Borrowed smoke', 'Three old smoke machines, one theatre company, and a very narrow channel.'],
     ['Dress rehearsal', 'Run the whole defence once, in the dark, without a sound.'],
     ['Hold the Narrows', 'The convoy is coming straight through your new bridges. Turn it around.'],
   ] },
@@ -118,4 +118,10 @@ export const SIDE = {
     'Record whale song', 'Dismantle a beacon', 'Read a captain’s diary', 'Sample a strange current', 'Trace a phantom signal', 'Steal a propeller',
     'Time the harbour locks', 'Test a diving bell', 'Rescue a professor', 'Find a weather balloon', 'Copy a code book', 'Watch a missile test',
     'Collect sea-floor samples', 'Bug a boardroom', 'Unpack a mystery crate', 'Sketch a new engine', 'Salvage a flight recorder', 'Map the minefields'],
+};
+// Names only for side operations with fog, so that a name that mentions it is always true.
+export const FOGGED = {
+  funds: ['Trade through the fog', 'Salvage a wreck in the mist', 'Guide a tanker through fog', 'Slip a cargo past in the fog', 'Find a buoy in the murk', 'Tow a barge out of the mist'],
+  crew: ['A light in the fog', 'Voices in the mist', 'Find a lifeboat in the fog', 'Follow a foghorn', 'Meet a crew in the mist', 'Search a fogbound reef'],
+  rp: ['Chart a fog bank', 'Trail a ship through fog', 'Photograph a shape in the mist', 'Trace a signal in the fog', 'Test a fog lamp', 'Listen in the murk'],
 };

@@ -407,6 +407,15 @@ test('a new game has one C, the rest D or E, and a recruiting job it can do', ()
     assert.ok(G.canLaunch(S, S.ops[1]));
   }
 });
+test('only operations with fog have it in their name', () => {
+  const foggy = /\bfog|mist\b|murk/i, S = built();
+  for (const n of [...G.CHAPTERS.flatMap(c => c.ops.map(o => o[0])), ...Object.values(G.SIDE).flat()]) assert.ok(!foggy.test(n), n);
+  for (const n of Object.values(G.FOGGED).flat()) assert.ok(foggy.test(n), n);
+  while (S.sectors.length < 3) S.sectors.push(structuredClone(S.sectors[0]));
+  let fogs = 0;
+  for (let i = 0; i < 300; i++) { G.rollOps(S); for (const o of S.ops) { fogs += !!o.fog; assert.ok(o.name); assert.equal(foggy.test(o.name), !!o.fog, o.name); } }
+  assert.ok(fogs > 50);
+});
 const underAttack = () => {
   const S = built();
   S.story = G.before(S, 1); S.funds = 1e6;

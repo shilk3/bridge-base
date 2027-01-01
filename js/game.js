@@ -1,6 +1,6 @@
 // Campaign rules: crew, departments, operations, research. No DOM.
 import { addFog, blocked, count, generate, limit, links, reach, rng, status } from './puzzle.js';
-import { CHAPTERS, SIDE } from './story.js';
+import { CHAPTERS, FOGGED, SIDE } from './story.js';
 
 export const DEPTS = [
   { id: 'strike', name: 'Strike', does: 'Its output is your operation power.' },
@@ -63,7 +63,7 @@ export const SECTORS = [
 ];
 export const plotOf = k => CHAPTERS[k].plot;
 export { CHAPTERS };
-export { SIDE };
+export { FOGGED, SIDE };
 
 // What Intel platforms' total output has to reach for each point of Intel added. Every point also adds its effects.
 const better = { good: 0.15, fog: 0.1 }, betterDoes = 'Better jobs: more well-paid ones, and more with fog';
@@ -502,9 +502,10 @@ export function rollOps(S) {
   const used = S.recent; // the last few days' jobs don't come straight back
   S.ops = kinds.map(kind => {
     const f = RULES.sideMin + Math.random() * (RULES.sideMax - RULES.sideMin);
-    const name = pick(SIDE[kind].filter(q => !used.includes(q)));
+    const fog = Math.random() < fogs, names = (fog ? FOGGED : SIDE)[kind], fresh = names.filter(q => !used.includes(q));
+    const name = pick(fresh.length ? fresh : names);
     used.push(name);
-    const fog = Math.random() < fogs, rich = Math.random() < good, [lo, hi] = RULES.fogHide;
+    const rich = Math.random() < good, [lo, hi] = RULES.fogHide;
     const pay = (fog ? RULES.fogPay : 1) * (rich ? RULES.goodPay : 1), reward = sideReward(kind, n, f);
     return { kind, name, good: rich, diff: Math.round(base * f), reward: kind === 'crew' ? reward + fog + rich : Math.round(reward * pay), n: sideSize(n, f), team: rollTeam(kind, n, f), shift: rollShift(), fog: fog ? lo + (hi - lo) * Math.random() : 0 };
   });
