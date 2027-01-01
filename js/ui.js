@@ -135,7 +135,7 @@ function next() {
   if (!plats.some(q => q.pl.dept === 0 && q.pl.crew.length) && !G.strikeHeal(S)) return say('Your platforms are ready. Select one, make it Strike, and send crew there. Its number is how many it holds.', 'Choose a department', 'goPlat');
   const open = G.canOpen(S), sector = G.SECTORS[k + 1], post = G.postable(S), spare = G.idle(S).length, power = G.totals(S).power;
   if (open.ok) return say(`You can afford ${sector.name}. It brings more platforms, new crew and the next chapter.`, `Open ${sector.name}`, 'openNext');
-  if (post) return say(`${post} crew ${post > 1 ? 'are' : 'is'} waiting in the barracks, doing nothing.`, 'Auto assign', 'post');
+  if (post) return say(waiting(), 'Auto assign', 'post');
   if (spare && plats.some(q => q.pl.dept === null)) return say(`${spare} crew ${spare > 1 ? 'have' : 'has'} no post, and you have empty platforms. Give one a department.`, 'Choose a department', 'goPlat');
   const heal = G.strikeHeal(S);
   if (heal && !G.canLaunchAny(S)) return say('Too many of your crew are away or wounded to launch anything.', `Rest for ${some(heal, 'day')}`, 'heal');
@@ -156,9 +156,11 @@ function crewRow(c, button) {
 const crewHead = `<li aria-hidden="true"><span class="muted">Grades, E to S</span>${ART.map((_, d) => icon(d)).join('')}<span></span></li>`;
 
 const stepList = () => S.won ? '' : `<h2 class="band">Chapter ${S.sectors.length} of ${G.SECTORS.length}: ${G.SECTORS[S.sectors.length - 1].name}</h2><div class="steps"><p>${G.plotOf(S.sectors.length - 1)}</p><ol>${G.steps(S).map((q, i, a) => `<li class="${q.done ? 'ok' : a.findIndex(w => !w.done) === i ? 'now' : ''}">${q.text}${q.done ? ' <b>Done</b>' : ''}</li>`).join('')}</ol>${G.canOpen(S).ok ? `<div class="acts"><button class="go" data-k="next" data-do="openNext">Open ${G.SECTORS[S.sectors.length].name}</button></div>` : ''}</div>`;
+// Everyone waiting, as the Barracks list shows them, and how many of them there are beds for.
+const waiting = () => { const n = G.idle(S).length, beds = G.freeBeds(S), hurt = S.crew.filter(c => c.hurt && !c.out).length; return `${n} crew ${n > 1 ? 'are' : 'is'} waiting in the barracks, and ${beds} platform bed${beds > 1 ? 's are' : ' is'} free.${hurt ? ` ${hurt} more ${hurt > 1 ? 'are' : 'is'} there healing.` : ''}`; };
 // Auto fills empty beds with the best fit. Manual lists who is waiting, to be sent by hand.
 const assign = '<button class="go" data-k="post" data-do="post">Auto assign</button><button data-k="byhand" data-do="byHand">Manual assign</button>';
-const postButton = () => { const n = guiding() ? G.postable(S) : 0; return n ? `${report() ? `<p>${n} crew ${n > 1 ? 'are' : 'is'} waiting in the barracks for a post.</p>` : ''}<div class="acts">${assign}</div>` : ''; };
+const postButton = () => { const n = guiding() ? G.postable(S) : 0; return n ? `${report() ? `<p>${waiting()}</p>` : ''}<div class="acts">${assign}</div>` : ''; };
 
 // past is true for an old report opened from the list, which leaves out what to do next.
 function summary(r, past = false) {

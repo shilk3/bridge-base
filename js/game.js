@@ -445,7 +445,8 @@ export function transfer(S, ids, d) {
 
 // Crew without a post who could fill an empty bed right now, without moving anyone else.
 export const openBeds = S => platforms(S).filter(q => q.pl.dept !== null && !q.pl.out && q.pl.crew.length < q.cap);
-export const postable = S => Math.min(idle(S).length, openBeds(S).reduce((n, q) => n + q.cap - q.pl.crew.length, 0));
+export const freeBeds = S => openBeds(S).reduce((n, q) => n + q.cap - q.pl.crew.length, 0);
+export const postable = S => Math.min(idle(S).length, freeBeds(S));
 export function postIdle(S) {
   for (const c of idle(S)) {
     const q = openBeds(S).sort((a, b) => c.apt[b.pl.dept] - c.apt[a.pl.dept])[0];
