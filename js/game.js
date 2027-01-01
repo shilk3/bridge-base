@@ -25,6 +25,8 @@ export const RULES = {
   minPower: 0.75, easiest: 0.2, 
   // Undos in an operation, by power compared with its difficulty. Intel is the number of bridges planned at once: baseIntel, which everyone has, plus what the crew add.
   undoAt: [[0.75, 1], [1, 2], [1.5, 3]], baseIntel: 1,
+  // The label on an operation: its platforms, plus this much for each hidden number, less Intel and undos. Medium and Hard start at these scores.
+  rate: { hidden: 0.5, medium: 10, hard: 13 },
   choices: 80,
   // Attacks start after this many story wins. The days between them are longer until the second sector is built.
   raidFrom: 4, raidSlow: [6, 8], raidEvery: [3, 5], warn: 1,
@@ -179,7 +181,7 @@ export const puzzleOf = (n, seed, fog = 0) => {
   // Some boards need nearly every number, so deal again until there is real fog.
   let best = null;
   for (let t = 0; t < 4 && !(best?.fog.length >= RULES.fogLeast); t++) {
-    const p = addFog(puzzleOf(n, seed + t * 104729), Math.max(RULES.fogLeast, Math.round(n * fog)), seed);
+    const p = addFog(puzzleOf(n, seed + t * 104729), hiddenIn(n, fog), seed);
     if (!best || p.fog.length > best.fog.length) best = p;
   }
   return best;
@@ -578,6 +580,13 @@ export const canLaunch = (S, op) => strong(S, op) && !!pickTeam(S, op);
 export const undos = (S, op) => RULES.undoAt.reduce((n, [r, v]) => totals(S).power >= op.diff * r ? v : n, RULES.undoAt[0][1]) + bonus(S, 'undos');
 export const intelFrom = out => RULES.baseIntel + intelLevel(out);
 export const planLimit = S => intelFrom(totals(S).out[1]);
+// How many numbers fog aims to hide.
+const hiddenIn = (n, fog) => fog ? Math.max(RULES.fogLeast, Math.round(n * fog)) : 0;
+// How hard the puzzle should be with the help the base gives now: 0 easy, 1 medium, 2 hard.
+export function hardness(S, op) {
+  const { hidden, medium, hard } = RULES.rate, score = op.n + hiddenIn(op.n, op.fog) * hidden - planLimit(S) - undos(S, op);
+  return score >= hard ? 2 : score >= medium ? 1 : 0;
+}
 
 // report is what an operation's own report showed, so it can be opened again later.
 function note(S, text, good, report) { S.log.unshift({ day: S.day, text, good, ...report && { report } }); S.log.length = Math.min(S.log.length, 30); }

@@ -785,3 +785,15 @@ test('records count wins, failures and wounds, and veterans are spared unless th
   delete team[1].rec; S.log = [{ day: 1, report: { won: true, team: [team[1].name], hurt: [] } }, { day: 1, report: { won: false, team: [team[1].name], hurt: [team[1].name] } }, { day: 2 }];
   G.migrate(S); assert.deepEqual(team[1].rec, { won: 1, lost: 1, hurt: 1 });
 });
+
+test('the difficulty label counts size, fog, Intel and undos', () => {
+  const S = G.newGame(4), { medium, hard } = G.RULES.rate, op = (n, more = {}) => ({ n, diff: 1000, fog: 0, ...more });
+  const help = G.planLimit(S) + G.undos(S, op(1)), rate = (n, more) => G.hardness(S, op(n, more));
+  assert.deepEqual([medium - 1, medium, hard - 1, hard].map(q => rate(q + help)), [0, 1, 1, 2]);
+  assert.ok(rate(hard - 1 + help, { fog: 0.4 }) > rate(hard - 1 + help), 'fog makes it harder');
+  assert.ok(rate(hard + help, { diff: 0 }) < rate(hard + help), 'more undos make it easier');
+  const base = withIntel(30);
+  const more = G.planLimit(base); assert.ok(more > 1);
+  assert.equal(G.hardness(base, op(hard + more + G.undos(base, op(1)))), 2);
+  assert.equal(G.hardness(base, op(hard - 1 + more + G.undos(base, op(1)))), 1);
+});

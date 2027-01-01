@@ -79,7 +79,7 @@ function drawBoard(s, k) {
   p.isl.forEach(([x, y, n], i) => {
     const c = count(p, all, i), pl = solved ? s.plats[i] : { dept: null, crew: [] }, cls = held ? i === s.start ? 'from' : i === s.end ? 'to' : held.has(i) ? 'done' : '' : solved ? 'done' : foggy(i) ? 'fog' : c === n ? 'done' : c > n ? 'over' : '';
     const d = pl.dept, on = solved && sel === i, target = solved && G.raidSeen(S) && S.raid.k === k && S.raid.i === i;
-    const label = solved ? `${d === null ? 'Empty platform' : G.DEPTS[d].name}, ${pl.crew.length} of ${n} crew${d === null ? '' : `, makes ${makes(d, G.output(S, s, i), s, i)}`}${pl.out ? ', damaged' : ''}${target ? ', attack expected here' : ''}` : `${cls === 'from' ? 'Start, ' : cls === 'to' ? 'Under attack, ' : ''}Platform ${foggy(i) ? 'with a hidden number' : n}, ${c} ${s.plan ? 'built or planned' : 'built'}`;
+    const label = solved ? `${d === null ? 'Empty platform' : G.DEPTS[d].name}, ${pl.crew.length} of ${n} beds${d === null ? '' : `, makes ${makes(d, G.output(S, s, i), s, i)}`}${pl.out ? ', damaged' : ''}${target ? ', attack expected here' : ''}` : `${cls === 'from' ? 'Start, ' : cls === 'to' ? 'Under attack, ' : ''}Platform ${foggy(i) ? 'with a hidden number' : n}, ${c} ${s.plan ? 'built or planned' : 'built'}`;
     g += `<g data-i="${i}" ${solved ? `data-k="i${i}" tabindex="0" role="button"` : 'role="img"'} class="${cls}" aria-label="${label}" transform="translate(${mid(x)} ${mid(y)})">
       <path class="shadow" d="${oct(37)}" transform="translate(9 14)"/><path class="leg" d="${oct(37)}" transform="translate(0 7)"/>
       <path class="deck ${d === null ? '' : 'd' + d}" d="${oct(37)}"/>${solved ? '' : `<path class="rim" d="${oct(30)}"/>`}`;
@@ -225,7 +225,7 @@ function whole() {
   const row = (d, name, value) => {
     const q = all.filter(w => w.pl.dept === d), ids = q.flatMap(w => w.pl.crew), cap = q.reduce((n, w) => n + w.cap, 0);
     if (d === null && !q.length) return '';
-    const inner = `${d === null ? blank : icon(d)}<span><b>${name}</b> <small>${q.length ? `${ids.length} of ${cap} crew` : 'No platforms'}</small>${boxes(ids, cap)}</span><span><b>${value}</b>${d === null ? '' : held(q, d === 0 ? full.power : d === 1 ? fullLvl : d === 3 ? G.RULES.baseFunds + G.worth(3, full.out[3]) : G.worth(d, full.out[d]), d === 1 && fullLvl === lvl)}</span>`;
+    const inner = `${d === null ? blank : icon(d)}<span><b>${name}</b> <small>${q.length ? `${ids.length} of ${cap} beds` : 'No platforms'}</small>${boxes(ids, cap)}</span><span><b>${value}</b>${d === null ? '' : held(q, d === 0 ? full.power : d === 1 ? fullLvl : d === 3 ? G.RULES.baseFunds + G.worth(3, full.out[3]) : G.worth(d, full.out[d]), d === 1 && fullLvl === lvl)}</span>`;
     return `<div>${inner}</div>`;
   };
   // Every box says the same things in the same order: the total, what it does, and where it comes from.
@@ -247,17 +247,20 @@ function whole() {
 
 const makes = (d, out, s, i) => `${s ? G.platWorth(S, s, i, d, out) : G.worth(d, out)} ${G.MAKES[d].unit}${G.MAKES[d].daily ? ' a day' : ''}`;
 
-// An operation at a glance: size, difficulty for your power, and reward.
+// An operation at a glance: size, difficulty with the help you have, and reward.
 const box = (cls, label, value, more) => `<div class="${cls}"><span>${label}</span><b>${value}</b><small>${more}</small></div>`;
 const pays = { funds: ['💰', 'pay3', 'funds'], rp: ['🔬', 'pay2', 'research'], crew: ['👥', 'pay1', 'recruit'] };
 const some = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const atOnce = () => G.planLimit(S) > 1 ? `${G.planLimit(S)} bridges at once` : '1 bridge at a time';
+// The undos an operation would give, and the power that would bring one more.
+function undoLine(o) {
+  const step = G.RULES.undoAt.find(([r]) => G.totals(S).power < o.diff * r);
+  return `You get ${some(G.undos(S, o), 'undo')}${step ? `, or ${step[1] + G.bonus(S, 'undos')} with ${Math.ceil(o.diff * step[0])} power. You have ${G.totals(S).power}` : ', the most your power can give'}.`;
+}
 function facts(o) {
-  const power = G.totals(S).power, need = Math.ceil(o.diff * G.RULES.minPower), n = G.undos(S, o);
-  const at = G.RULES.undoAt, tier = at.filter(([r]) => power >= o.diff * r).length, step = at[tier];
-  // What the next step up in power would bring.
-  const more = step ? `<br>${step[1] + G.bonus(S, 'undos')} at ${Math.ceil(o.diff * step[0])} power` : '';
+  const power = G.totals(S).power, need = Math.ceil(o.diff * G.RULES.minPower);
   const hard = power < need ? ['no', '⛔', 'Too hard', `needs ${need} power`] 
-    : [...[['hard', '🔴', 'Hard'], ['fair', '🟠', 'Medium'], ['easy', '🟢', 'Easy']][Math.max(0, tier - 1)], `${some(n, 'undo')}${more}`];
+    : [...[['easy', '🟢', 'Easy'], ['fair', '🟠', 'Medium'], ['hard', '🔴', 'Hard']][G.hardness(S, o)], `${atOnce()}<br>${some(G.undos(S, o), 'undo')}`];
   const [face, cls, unit] = pays[o.kind] || pays.funds;
   return `<div class="facts ${o.kind === 'story' ? 'pairs' : ''}">${box('', '🧩 Size', o.n, o.fog ? 'platforms, some hidden' : 'platforms')}${box(hard[0], `${hard[1]} Difficulty`, hard[2], hard[3])}${
     box(cls, `${face} Reward`, o.kind === 'story' ? o.cash : o.reward, o.kind === 'crew' && o.reward > 1 ? 'recruits' : unit)}${
@@ -286,7 +289,7 @@ function platCard() {
     ${boxes(pl.crew, cap)}
     ${pl.out ? `<div class="alarm"><h3>Damaged</h3><p>Repairs take ${pl.out} more day${pl.out > 1 ? 's' : ''}. Until then this platform makes nothing.</p></div>` : ''}
     ${d === null ? `<p>Room for ${cap} crew. Choose a department. The figures show what it would make here when full.</p>` : `<p>${G.DEPTS[d].does}</p>
-    <div class="levels"><div><span>Empty</span><b>0</b></div><div class="now"><span>Now, ${n} of ${cap} crew</span><b>${makes(d, G.output(S, s, sel), s, sel)}</b></div><div><span>Full, ${cap} crew</span><b>${n + hurt >= cap ? '' : 'about '}${makes(d, G.whenFull(S, s, sel), s, sel)}</b></div></div>
+    <div class="levels"><div><span>Empty</span><b>0</b></div><div class="now"><span>Now, ${n} of ${cap} beds</span><b>${makes(d, G.output(S, s, sel), s, sel)}</b></div><div><span>Full, ${cap} crew</span><b>${n + hurt >= cap ? '' : 'about '}${makes(d, G.whenFull(S, s, sel), s, sel)}</b></div></div>
     ${fresh ? `<p>${fresh} crew ${fresh > 1 ? 'are' : 'is'} settling in after changing department, and will start tomorrow.</p>` : ''}
     ${hurt ? `<p>${hurt} crew ${hurt > 1 ? 'are' : 'is'} away or wounded. They come back here when they can, if there is still a bed.</p>` : ''}
     <p class="muted">${m ? `Includes +${m * gain}% from ${m} bridge${m > 1 ? 's' : ''} to other ${G.DEPTS[d].name} platforms.` : `Make a platform next to this one ${G.DEPTS[d].name} too, and each bridge between them adds ${gain}% to both.`}</p>
@@ -323,7 +326,8 @@ function muster() {
     ${busy ? `<p class="muted">${busy} more could, but ${busy > 1 ? 'are' : 'is'} away or wounded.</p>` : ''}
     <h3 class="band">Your base while they’re away</h3>
     <table class="change"><tbody>${[['Power', 'power'], ['Intel', 'intel'], ['Research a day', 'study'], ['Funds a day', 'income'], ['Healing', 'healing']].map(([n, k]) => { const d = u[k] - t[k]; return `<tr><th>${n}</th><td>${t[k]}</td><td>${u[k]}</td><td class="${d < 0 ? 'down' : ''}">${d ? `−${-d}` : 'Same'}</td></tr>`; }).join('')}</tbody></table>
-    <p class="muted">This operation still gets the undos and Intel you have now.</p>
+    <h3 class="band">Help on this operation</h3>
+    <p>You can plan ${planText()}. ${undoLine(o)}</p><p class="muted">Sending this team doesn’t lower either one.</p>
     <div class="sendoff"><button class="go" data-k="launch" data-do="launch" ${full ? '' : 'disabled'}>${full ? 'Launch' : `${who.length} of ${ids.length} chosen`}</button><button data-k="disband" data-do="disband">Back</button></div>`;
 }
 // The skills along the top of a list of crew. Tapping one sorts by it: best first, then lowest first, then as it was.
@@ -385,7 +389,7 @@ const PANELS = {
     return `${base}${s ? `<h2${base ? ' class="band"' : ''}>${G.SECTORS[view].name} platforms</h2><p class="muted">Each box is a bed. Tap a platform to change its department or crew.</p>
       <div class="plats">${s.plats.map((pl, i) => {
         const d = pl.dept, cap = s.p.isl[i][2];
-        return `<button data-k="p${view}-${i}" data-do="show" data-v="${view}-${i}" aria-pressed="${sel === i}">${d === null ? blank : icon(d)}<span><b>${d === null ? 'No department' : G.DEPTS[d].name}</b> <small>${pl.crew.length} of ${cap} crew</small>${boxes(pl.crew, cap)}</span><span>${d === null ? 'Nothing' : `<b>${pl.out ? 'Damaged' : makes(d, G.output(S, s, i), s, i)}</b>${held([{ pl, cap, k: view, i }], G.platWorth(S, s, i, d, G.whenFull(S, s, i)))}`}</span></button>`;
+        return `<button data-k="p${view}-${i}" data-do="show" data-v="${view}-${i}" aria-pressed="${sel === i}">${d === null ? blank : icon(d)}<span><b>${d === null ? 'No department' : G.DEPTS[d].name}</b> <small>${pl.crew.length} of ${cap} beds</small>${boxes(pl.crew, cap)}</span><span>${d === null ? 'Nothing' : `<b>${pl.out ? 'Damaged' : makes(d, G.output(S, s, i), s, i)}</b>${held([{ pl, cap, k: view, i }], G.platWorth(S, s, i, d, G.whenFull(S, s, i)))}`}</span></button>`;
       }).join('')}</div>` : ''}`;
   },
   crew() {
@@ -447,7 +451,7 @@ function render() {
   document.body.classList.toggle('report', !!r);
   // On a phone the sea chart only shows on the Base screen and during a mission.
   $('whole').innerHTML = phone.matches && !m && !r && tab === 'base' && S.sectors[0].solved ? whole() : '';
-  $('sector').innerHTML = m || r || !s ? '' : `<h2>${G.SECTORS[view].name}</h2>${s.solved ? `<span>${s.plats.reduce((n, q) => n + q.crew.length, 0)} of ${s.p.isl.reduce((n, q) => n + q[2], 0)} crew</span>` : ''}`;
+  $('sector').innerHTML = m || r || !s ? '' : `<h2>${G.SECTORS[view].name}</h2>${s.solved ? `<span>${s.plats.reduce((n, q) => n + q.crew.length, 0)} of ${s.p.isl.reduce((n, q) => n + q[2], 0)} beds</span>` : ''}`;
   document.body.classList.toggle('chart', !!m || (tab === 'base' && !r));
   if (m) $('board').innerHTML = (m.raid ? track(m) : '') + drawBoard(m, m.op.n);
   else if (s) $('board').innerHTML = drawBoard(s, view);
