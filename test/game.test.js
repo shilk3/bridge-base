@@ -747,9 +747,27 @@ test('teams are away a day more or less than usual, and story days stay the same
   const seen = { side: new Set(), story: new Set() };
   for (let seed = 1; seed < 40; seed++) {
     const S = built(); S.seed = seed; G.rollOps(S);
-    S.ops.forEach(o => seen.side.add(G.awayFor(o)));
-    const later = G.laterOps(S).map(G.awayFor); later.forEach(d => seen.story.add(d));
-    S.story++; assert.equal(G.awayFor(G.storyOp(S)), later[0]);
+    S.ops.forEach(o => seen.side.add(G.awayFor(S, o)));
+    const later = G.laterOps(S).map(o => G.awayFor(S, o)); later.forEach(d => seen.story.add(d));
+    S.story++; assert.equal(G.awayFor(S, G.storyOp(S)), later[0]);
   }
   assert.deepEqual([...seen.side].sort(), [1, 2, 3]); assert.deepEqual([...seen.story].sort(), [3, 4, 5]);
+});
+
+test('each department has a branch, and a hospital ship brings story teams home sooner', () => {
+  assert.deepEqual(G.BRANCHES.map(b => b.name), G.DEPTS.map(d => d.name));
+  const S = built(), side = S.ops[0], was = [G.awayFor(S, G.storyOp(S)), G.awayFor(S, side)];
+  S.tech = G.branch('medical').map(t => t.id);
+  assert.deepEqual([G.awayFor(S, G.storyOp(S)), G.awayFor(S, side)], [was[0] - 1, was[1]]);
+});
+test('attacks start in the first sector after enough story wins, and come more often from the second', () => {
+  const gap = (sectors, story) => {
+    const S = built();
+    for (let k = 1; k < sectors; k++) S.sectors.push({ ...S.sectors[0] });
+    S.story = story; S.raid = null; G.endDay(S); return S.raid && S.raid.day - S.day;
+  };
+  assert.equal(gap(1, G.RULES.raidFrom - 1), null);
+  const slow = Array.from({ length: 60 }, () => gap(1, G.RULES.raidFrom)), fast = Array.from({ length: 60 }, () => gap(2, 12));
+  assert.ok(Math.min(...slow) > Math.max(...fast), `${slow} ${fast}`);
+  assert.equal(Math.max(...slow) - Math.min(...slow), G.RULES.raidSlow[1] - G.RULES.raidSlow[0]);
 });

@@ -26,7 +26,8 @@ export const RULES = {
   // Undos in an operation, by power compared with its difficulty. Intel is the number of bridges planned at once: baseIntel, which everyone has, plus what the crew add.
   undoAt: [[0.75, 1], [1, 2], [1.5, 3]], baseIntel: 1,
   choices: 80,
-  raidFrom: 2, raidEvery: [3, 5], warn: 1,
+  // Attacks start after this many story wins. The days between them are longer until the second sector is built.
+  raidFrom: 4, raidSlow: [6, 8], raidEvery: [3, 5], warn: 1,
   raidDiff: 0.7, raidMoves: 1, raidSteps: [0.75, 1, 1.5], raidOut: 3,
   sideMin: 0.45, sideMax: 0.95,
   // Teams, from the start of the campaign to the end: how many people, and the grade their leader needs. Then the days
@@ -75,39 +76,37 @@ export const INTEL = [
 ];
 
 // Each upgrade adds its fx to the running totals that bonus() reads.
-export const BRANCHES = [
-  { id: 'strike', name: 'Strike', does: 'More power' },
-  { id: 'scouting', name: 'Scouting', does: 'Better jobs and safer defences' },
-  { id: 'crew', name: 'Crew', does: 'More people, and better ones' },
-  { id: 'base', name: 'Base', does: 'Platforms that make more' },
-  { id: 'safety', name: 'Safety', does: 'Fewer wounds and more second chances' },
-];
-// The research tree: each branch is bought in the order listed here.
+// The research tree has a branch for each department.
+const BRANCH = ['More power and more undos', 'More side operations, and better defences', 'Faster learning and stronger links', 'More funds, more people and room for them', 'Fewer wounds and less time away'];
+export const BRANCHES = DEPTS.map((d, i) => ({ id: d.id, name: d.name, does: BRANCH[i] }));
+// Each branch is bought in the order listed here.
 export const TECH = [
   { in: 'strike', id: 'suits', name: 'Night suits', rp: 80, fx: { power: 8 }, does: '+8 operation power' },
   { in: 'strike', id: 'engines', name: 'Quiet engines', rp: 1120, fx: { strike: 0.05 }, does: 'Strike platforms make 5% more' },
   { in: 'strike', id: 'hover', name: 'Armoured hovercraft', rp: 3300, fx: { power: 35 }, does: '+35 operation power' },
   { in: 'strike', id: 'armour', name: 'Ceramic armour', rp: 12800, fx: { strike: 0.08 }, does: 'Strike platforms make 8% more' },
+  { in: 'strike', id: 'plans', name: 'Backup plans', rp: 30000, fx: { undos: 2 }, does: 'Two more undos in every operation' },
   { in: 'strike', id: 'flagship', name: 'A flagship of your own', rp: 31000, fx: { power: 120 }, does: '+120 operation power' },
-  { in: 'scouting', id: 'spotter', name: 'Spotter planes', rp: 160, fx: { scouts: 1 }, does: 'One more side operation to choose from each day' },
-  { in: 'scouting', id: 'lights', name: 'Searchlights', rp: 1800, fx: { raidMoves: 1 }, does: 'One more spare move in every attack' },
-  { in: 'scouting', id: 'sonar', name: 'Deep sonar', rp: 4000, fx: { warn: 1 }, does: 'Spot attacks 1 day sooner' },
-  { in: 'scouting', id: 'decoys', name: 'Decoy boats', rp: 20000, fx: { raidMoves: 1 }, does: 'Another spare move in every attack' },
-  { in: 'scouting', id: 'tower', name: 'Signal tower', rp: 48000, fx: { intel: 0.2, strike: 0.1 }, does: 'Strike platforms make 10% more, and Intel 20% more' },
-  { in: 'crew', id: 'bunks', name: 'Double bunks', rp: 260, fx: { barracks: 8 }, does: 'Barracks hold 8 more crew' },
-  { in: 'crew', id: 'manual', name: 'Drill manual', rp: 600, fx: { train: 0.25 }, does: 'Crew gain experience 25% faster' },
-  { in: 'crew', id: 'radio', name: 'Pirate radio', rp: 1440, fx: { recruits: 1 }, does: 'One more recruit from every recruiting job' },
-  { in: 'crew', id: 'academy', name: 'Floating academy', rp: 6800, fx: { train: 0.35 }, does: 'Crew gain experience another 35% faster' },
-  { in: 'crew', id: 'exam', name: 'Entrance exam', rp: 8400, fx: { talent: 1 }, does: 'New recruits are one grade better at their best skill' },
-  { in: 'crew', id: 'hammocks', name: 'Hammock deck', rp: 10400, fx: { barracks: 12 }, does: 'Barracks hold 12 more crew' },
-  { in: 'base', id: 'nets', name: 'Salvage nets', rp: 400, fx: { supply: 0.1 }, does: 'Supply platforms make 10% more' },
-  { in: 'base', id: 'truss', name: 'Steel trusses', rp: 840, fx: { link: 0.1 }, does: 'Each bridge between matching departments adds 10 points more' },
-  { in: 'base', id: 'press', name: 'Printing press', rp: 2700, fx: { lab: 0.15 }, does: 'Lab platforms make 15% more' },
-  { in: 'base', id: 'cranes', name: 'Cargo cranes', rp: 4800, fx: { supply: 0.15 }, does: 'Supply platforms make 15% more' },
-  { in: 'base', id: 'cables', name: 'Suspension cables', rp: 16000, fx: { link: 0.1 }, does: 'Each bridge between matching departments adds another 10 points' },
-  { in: 'safety', id: 'surgeon', name: 'Field surgeons', rp: 400, fx: { heal: 1 }, does: 'Wounds heal 1 day sooner' },
-  { in: 'safety', id: 'medics', name: 'Medics aboard', rp: 9000, fx: { safe: 1 }, does: 'One fewer person is wounded when an operation fails' },
-  { in: 'safety', id: 'plans', name: 'Backup plans', rp: 30000, fx: { undos: 2 }, does: 'Two more undos in every operation' },
+  { in: 'intel', id: 'spotter', name: 'Spotter planes', rp: 160, fx: { scouts: 1 }, does: 'One more side operation to choose from each day' },
+  { in: 'intel', id: 'lights', name: 'Searchlights', rp: 1800, fx: { raidMoves: 1 }, does: 'One more spare move in every attack' },
+  { in: 'intel', id: 'sonar', name: 'Deep sonar', rp: 4000, fx: { warn: 1 }, does: 'Spot attacks 1 day sooner' },
+  { in: 'intel', id: 'decoys', name: 'Decoy boats', rp: 20000, fx: { raidMoves: 1 }, does: 'Another spare move in every attack' },
+  { in: 'intel', id: 'tower', name: 'Signal tower', rp: 48000, fx: { intel: 0.2, strike: 0.1 }, does: 'Strike platforms make 10% more, and Intel 20% more' },
+  { in: 'lab', id: 'manual', name: 'Drill manual', rp: 600, fx: { train: 0.25 }, does: 'Crew gain experience 25% faster' },
+  { in: 'lab', id: 'truss', name: 'Steel trusses', rp: 840, fx: { link: 0.1 }, does: 'Each bridge between matching departments adds 10 points more' },
+  { in: 'lab', id: 'press', name: 'Printing press', rp: 2700, fx: { lab: 0.15 }, does: 'Lab platforms make 15% more' },
+  { in: 'lab', id: 'academy', name: 'Floating academy', rp: 6800, fx: { train: 0.35 }, does: 'Crew gain experience another 35% faster' },
+  { in: 'lab', id: 'exam', name: 'Entrance exam', rp: 8400, fx: { talent: 1 }, does: 'New recruits are one grade better at their best skill' },
+  { in: 'lab', id: 'cables', name: 'Suspension cables', rp: 16000, fx: { link: 0.1 }, does: 'Each bridge between matching departments adds another 10 points' },
+  { in: 'supply', id: 'bunks', name: 'Double bunks', rp: 260, fx: { barracks: 8 }, does: 'Barracks hold 8 more crew' },
+  { in: 'supply', id: 'nets', name: 'Salvage nets', rp: 400, fx: { supply: 0.1 }, does: 'Supply platforms make 10% more' },
+  { in: 'supply', id: 'radio', name: 'Pirate radio', rp: 1440, fx: { recruits: 1 }, does: 'One more recruit from every recruiting job' },
+  { in: 'supply', id: 'cranes', name: 'Cargo cranes', rp: 4800, fx: { supply: 0.15 }, does: 'Supply platforms make 15% more' },
+  { in: 'supply', id: 'hammocks', name: 'Hammock deck', rp: 10400, fx: { barracks: 12 }, does: 'Barracks hold 12 more crew' },
+  { in: 'medical', id: 'surgeon', name: 'Field surgeons', rp: 400, fx: { heal: 1 }, does: 'Wounds heal 1 day sooner' },
+  { in: 'medical', id: 'water', name: 'Clean water', rp: 2000, fx: { medical: 0.15 }, does: 'Medical platforms make 15% more' },
+  { in: 'medical', id: 'medics', name: 'Medics aboard', rp: 9000, fx: { safe: 1 }, does: 'One fewer person is wounded when an operation fails' },
+  { in: 'medical', id: 'ship', name: 'Hospital ship', rp: 25000, fx: { home: 1 }, does: 'Teams on story operations are home a day sooner' },
 ];
 
 const FIRST = `Copper Quiet Salt Lucky Iron Velvet Crooked Early Tin Amber Stubborn Paper Silver Rusty Polite Midnight Loud Gentle
@@ -530,7 +529,7 @@ export const laterOps = S => {
   return Array.from({ length: Math.max(0, (of || 0) - i - 1) }, (_, n) => ({ name: CHAPTERS[k].ops[S.chapters[k].ops[i + 1 + n]][0], team: storyTeam(S, k, i + 1 + n), kind: 'story', shift: storyShift(S, k, i + 1 + n) }));
 };
 export const meets = (c, place) => place.every(([d, g]) => c.apt[d] >= g);
-export const awayFor = op => RULES.awayDays[op.kind === 'story' ? 'story' : 'side'] + (op.shift || 0);
+export const awayFor = (S, op) => RULES.awayDays[op.kind === 'story' ? 'story' : 'side'] + (op.shift || 0) - (op.kind === 'story' ? bonus(S, 'home') : 0);
 // A team for the operation from the crew who are ready, best suited first, or null if there isn't one.
 export function pickTeam(S, op) {
   const team = op.team || [], free = S.crew.filter(ready), who = new Map();
@@ -615,8 +614,8 @@ export const passage = t => Math.round(RULES.passage * (1 + t) / 10) * 10;
 export function finishOp(S, op, won, team = []) {
   const count = () => ({ Power: totals(S).power, Intel: planLimit(S), Research: S.rp, Funds: S.funds, Crew: S.crew.length });
   const r = { won, name: op.name, kind: op.kind, finale: !!op.finale, day: S.day, before: count(), cash: 0, rp: 0, recruits: [], lost: 0, hurt: [], up: [] };
-  for (const id of team) { const c = crewById(S, id); rest(S, c); c.out = awayFor(op) + 1; } // endDay takes one off straight away
-  r.team = team.map(id => crewById(S, id).name); r.away = awayFor(op);
+  for (const id of team) { const c = crewById(S, id); rest(S, c); c.out = awayFor(S, op) + 1; } // endDay takes one off straight away
+  r.team = team.map(id => crewById(S, id).name); r.away = awayFor(S, op);
   let text;
   if (won) {
     const gains = [];
@@ -754,9 +753,9 @@ export function raidOp(S) {
 export const raidSpare = (S, op) => RULES.raidMoves + bonus(S, 'raidMoves') + intel(S, 'raidMoves') + RULES.raidSteps.filter(r => totals(S).power >= op.diff * r).length;
 
 function scheduleRaid(S) {
-  if (S.raid || S.won || S.sectors.filter(s => s.solved).length < RULES.raidFrom) return;
+  if (S.raid || S.won || S.story < RULES.raidFrom) return;
   const all = platforms(S).filter(q => !q.pl.out), used = all.filter(q => q.pl.crew.length), q = pick(used.length ? used : all);
-  const [a, b] = RULES.raidEvery;
+  const [a, b] = S.sectors[1]?.solved ? RULES.raidEvery : RULES.raidSlow;
   if (q) S.raid = { day: S.day + a + Math.floor(Math.random() * (b - a + 1)), k: q.k, i: q.i };
 }
 

@@ -129,7 +129,8 @@ function next() {
   const k = S.sectors.length - 1, s = S.sectors[k], name = G.SECTORS[k].name, op = G.storyOp(S);
   if (G.raidDue(S)) return { text: `Your base is under attack at ${G.SECTORS[S.raid.k].name}. You have to defend it before anything else.`, label: 'Defend', act: 'defend' };
   if (!guiding()) return { text: G.raidSeen(S) ? `An attack is expected ${soon()} at ${G.SECTORS[S.raid.k].name}.` : '' };
-  const plats = G.platforms(S), say = (text, label, act, v = '') => ({ text, label, act, v });
+  const near = G.raidSeen(S) ? `An attack is expected ${soon()} at ${G.SECTORS[S.raid.k].name}. ` : '';
+  const plats = G.platforms(S), say = (text, label, act, v = '') => ({ text: near + text, label, act, v });
   if (!s.solved) return say(`Build ${name}: give every platform as many bridges as its number, and join them all into one base.`, view === k && tab === 'base' ? '' : 'Go to the puzzle', 'goSector', k);
   if (!plats.some(q => q.pl.dept === 0 && q.pl.crew.length) && !G.strikeHeal(S)) return say('Your platforms are ready. Select one, make it Strike, and send crew there. Its number is how many it holds.', 'Choose a department', 'goPlat');
   const open = G.canOpen(S), sector = G.SECTORS[k + 1], post = G.postable(S), spare = G.idle(S).length, power = G.totals(S).power;
@@ -297,7 +298,7 @@ const opOf = v => v === 'story' ? G.storyOp(S) : S.ops[+v];
 const inWords = place => place.map(([d, g]) => `${G.GRADES[g]} in ${G.DEPTS[d].name}`).join(' and ');
 const needs = (place, now = true) => `<span class="need ${S.crew.some(c => (!now || G.ready(c)) && G.meets(c, place)) ? '' : 'none'}" role="img" aria-label="${inWords(place)}">${place.map(([d, g]) => `${icon(d)}<b>${G.GRADES[g]}</b>`).join('<i>+</i>')}</span>`;
 function teamLine(o) {
-  const all = o.team.every(p => S.crew.some(c => G.ready(c) && G.meets(c, p))), away = some(G.awayFor(o), 'day');
+  const all = o.team.every(p => S.crew.some(c => G.ready(c) && G.meets(c, p))), away = some(G.awayFor(S, o), 'day');
   return `<div class="team"><span>Team, away ${away}</span>${o.team.map(p => needs(p)).join('')}</div>${all ? G.pickTeam(S, o) ? '' : '<p class="muted">You don’t have enough different people ready for this team.</p>' : '<p class="muted">Nobody ready can fill the red places.</p>'}`;
 }
 // Each place starts sorted by the skill it needs.
@@ -305,7 +306,7 @@ const unsort = () => { squad.by = undefined; squad.up = false; };
 // Choosing who goes.
 function muster() {
   const o = opOf(squad.v), { ids, at } = squad, place = o.team[at], who = ids.filter(Boolean), full = !ids.includes(null);
-  const t = G.without(S, []), u = G.without(S, who), days = some(G.awayFor(o), 'day'), posts = new Map(G.platforms(S).flatMap(q => q.pl.crew.map(id => [id, q.pl.dept])));
+  const t = G.without(S, []), u = G.without(S, who), days = some(G.awayFor(S, o), 'day'), posts = new Map(G.platforms(S).flatMap(q => q.pl.crew.map(id => [id, q.pl.dept])));
   const able = S.crew.filter(c => G.meets(c, place) && (ids[at] === c.id || !ids.includes(c.id))), sum = c => place.reduce((n, [d]) => n + c.apt[d], 0);
   const by = squad.by === undefined ? place.length > 1 ? null : place[0][0] : squad.by;
   const list = bySkill(able.filter(G.ready).sort((a, b) => sum(b) - sum(a)), by, squad.up), busy = able.length - list.length;
@@ -353,7 +354,7 @@ const PANELS = {
       ${postButton()}
       ${heal ? `<div class="acts"><button class="${G.canLaunchAny(S) ? '' : 'go'}" data-k="heal" data-do="heal">Rest ${heal} day${heal > 1 ? 's' : ''} until Strike is all back</button></div>` : ''}
       ${stepList()}
-      ${st ? `<h2 class="band sub">Chapter ${st.k + 1}: story operation ${st.i + 1} of ${st.of}</h2>${st.locked ? `<div class="lock"><b>Win ${wins(st.locked)} to unlock this</b>${meter(S.side, G.storyNeed(S))}</div>` : ''}<ul class="list">${row(st, 'story')}</ul>${rest.length ? `<div class="acts"><button data-k="later" data-do="later" aria-expanded="${later}">${later ? 'Hide later teams' : 'Teams you will need later'}</button></div>${later ? `<ul class="later">${rest.map((o, n) => `<li><span>${st.i + 2 + n}. ${o.name} <small>${some(G.awayFor(o), 'day')}</small></span><div class="team">${o.team.map(p => needs(p, false)).join('')}</div></li>`).join('')}</ul><p class="muted">Red means nobody in your crew can do it yet.</p>` : ''}` : ''}` : ''}
+      ${st ? `<h2 class="band sub">Chapter ${st.k + 1}: story operation ${st.i + 1} of ${st.of}</h2>${st.locked ? `<div class="lock"><b>Win ${wins(st.locked)} to unlock this</b>${meter(S.side, G.storyNeed(S))}</div>` : ''}<ul class="list">${row(st, 'story')}</ul>${rest.length ? `<div class="acts"><button data-k="later" data-do="later" aria-expanded="${later}">${later ? 'Hide later teams' : 'Teams you will need later'}</button></div>${later ? `<ul class="later">${rest.map((o, n) => `<li><span>${st.i + 2 + n}. ${o.name} <small>${some(G.awayFor(S, o), 'day')}</small></span><div class="team">${o.team.map(p => needs(p, false)).join('')}</div></li>`).join('')}</ul><p class="muted">Red means nobody in your crew can do it yet.</p>` : ''}` : ''}` : ''}
       <h2 class="band">Side operations</h2><p class="muted">Optional jobs that build up your base. You do one a day, then a new set arrives.</p>
       <ul class="list">${S.ops.map((o, i) => row(o, i)).join('')}</ul>
       <div class="acts"><button data-k="rest" data-do="rest">Rest for a day</button></div>
@@ -392,10 +393,10 @@ const PANELS = {
   },
   lab() {
     return `<h2>Lab</h2><p>You have <b>${Math.floor(S.rp)} research</b>, and your Lab crew add ${G.totals(S).out[2]} a day. Each branch is unlocked from left to right. Tap a platform to see what it does.</p>
-      ${G.BRANCHES.map(b => {
+      ${G.BRANCHES.map((b, d) => {
         const row = G.branch(b.id), next = row.find(t => G.open(S, t)), t = row.find(q => q.id === looking[b.id]) || next || row.at(-1);
         const mine = G.has(S, t.id), ready = G.open(S, t), short1 = t.rp - Math.floor(S.rp);
-        return `<section class="branch"><div class="split band"><h3>${b.name}</h3><small>${row.filter(q => G.has(S, q.id)).length} of ${row.length}</small></div><p class="muted">${b.does}</p>
+        return `<section class="branch"><div class="split band"><h3>${icon(d)}${b.name}</h3><small>${row.filter(q => G.has(S, q.id)).length} of ${row.length}</small></div><p class="muted">${b.does}</p>
           <div class="tree">${row.map(q => { const got = G.has(S, q.id), on = G.open(S, q); return `<button class="${got ? 'got' : on ? 'on' : ''}" data-k="t${q.id}" data-do="look" data-v="${q.id}" aria-pressed="${q === t}" aria-label="${q.name}, ${got ? 'ready' : `${q.rp} research${on ? '' : ', locked'}`}">${got ? '✓' : price(q.rp)}</button>`; }).join('<i aria-hidden="true"></i>')}</div>
           <div class="tech"><div><b>${t.name}</b><p>${t.does}</p></div>${mine ? '<span class="odds">Ready</span>' : ready ? `<button class="go" data-k="buy${b.id}" data-do="tech" data-v="${t.id}" ${short1 > 0 ? 'disabled' : ''}>${short1 > 0 ? `Needs ${t.rp}` : `Spend ${t.rp}`}</button>` : `<span class="muted">${t.rp} research, after ${G.after(t).name}</span>`}</div></section>`;
       }).join('')}`;

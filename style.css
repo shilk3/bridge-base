@@ -245,3 +245,5 @@ h3.band,.band h3{font:400 20px/1.15 "Saira Stencil One",Impact,sans-serif}
 /* Nothing inside a panel can push it wider than the screen. */
 #panel,.card,.whole{grid-template-columns:minmax(0,1fr)}
 @media(max-width:350px){.depts b{font-size:12px}.depts span{font-size:11px}}
+.branch .band{padding-block:8px}.branch h3{display:flex;align-items:center;gap:10px}.branch h3 svg{width:30px;height:30px}
+#tools>button{flex:1 1 auto}
