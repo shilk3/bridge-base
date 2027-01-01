@@ -416,6 +416,15 @@ test('only operations with fog have it in their name', () => {
   for (let i = 0; i < 300; i++) { G.rollOps(S); for (const o of S.ops) { fogs += !!o.fog; assert.ok(o.name); assert.equal(foggy.test(o.name), !!o.fog, o.name); } }
   assert.ok(fogs > 50);
 });
+test('a failed operation reports the reward it would have paid', () => {
+  for (const [op, want] of [[{ kind: 'funds', reward: 130 }, { cash: 130, rp: 0, crew: 0 }], [{ kind: 'rp', reward: 16 }, { cash: 0, rp: 16, crew: 0 }],
+    [{ kind: 'crew', reward: 2 }, { cash: 0, rp: 0, crew: 2 }], [{ kind: 'story', reward: 1, cash: 100 }, { cash: 100, rp: 0, crew: 1 }]]) {
+    const S = built(), r = G.finishOp(S, { name: 'Test', diff: 1, ...op }, false);
+    assert.deepEqual(r.missed, want); assert.deepEqual([r.cash, r.rp, r.recruits.length], [0, 0, 0]);
+    const T = built(), w = G.finishOp(T, { name: 'Test', diff: 1, ...op }, true);
+    assert.equal(w.missed, undefined); assert.deepEqual([w.cash, w.rp, w.recruits.length + w.lost], Object.values(want));
+  }
+});
 const underAttack = () => {
   const S = built();
   S.story = G.before(S, 1); S.funds = 1e6;

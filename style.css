@@ -270,3 +270,4 @@ h3.band,.band h3{font:400 20px/1.15 "Saira Stencil One",Impact,sans-serif}
 .slots{display:grid;gap:6px}.slots>div{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:60px;padding:8px 8px 8px 12px;background:var(--tint);border-radius:6px}.slots small{display:block;font-size:14px}.slots .now{padding:0 14px;color:var(--good)}.slots button{background:var(--panel)}.slots button.go{background:var(--accent)}
 .reading{--bar:var(--goal,0px)}.reading #goal{position:sticky;top:var(--head,0px);z-index:3;flex-wrap:nowrap}.reading #say{flex:1 1 auto;font-weight:600}.reading #jump{flex:none}.reading #jump>button{width:auto}
 .report .puzzle{touch-action:auto}
+.missed{margin-top:8px}.missed+.gains{margin-top:0}

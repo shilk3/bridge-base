@@ -669,11 +669,14 @@ export function finishOp(S, op, won, team = []) {
   for (const c of went) c.rec[won ? 'won' : 'lost']++;
   r.vets = went.filter(c => veteran(c) && !old.includes(c)).map(c => c.name);
   r.team = went.map(c => c.name); r.away = awayFor(S, op);
+  // What a win pays.
+  const cash = op.kind === 'funds' ? op.reward : op.cash || 0, rp = op.kind === 'rp' ? op.reward : 0;
+  const want = ['crew', 'story'].includes(op.kind) ? op.reward + (op.kind === 'crew' ? bonus(S, 'recruits') : 0) : 0;
+  if (!won) r.missed = { cash, rp, crew: want };
   let text;
   if (won) {
     const gains = [];
-    if (op.kind === 'rp') { r.rp = op.reward; S.rp += r.rp; }
-    const want = ['crew', 'story'].includes(op.kind) ? op.reward + (op.kind === 'crew' ? bonus(S, 'recruits') : 0) : 0;
+    r.rp = rp; S.rp += rp;
     const joined = addCrew(S, want);
     r.recruits = joined.map(c => c.id);
     r.joined = joined.map(c => ({ name: c.name, apt: [...c.apt] })); // as they were on the day
@@ -683,8 +686,7 @@ export function finishOp(S, op, won, team = []) {
       for (let i = 0; i < r.lost; i++) S.crew.push(recruit(S)); // in the crew for a moment, so that names stay unique
       extra = { crew: S.crew.splice(from), pay };
     }
-    r.cash = op.kind === 'funds' ? op.reward : op.cash || 0;
-    S.funds += r.cash;
+    r.cash = cash; S.funds += cash;
     const got = r.recruits.length;
     if (r.cash) gains.push(`${r.cash} funds`);
     if (r.rp) gains.push(`${r.rp} research`);
