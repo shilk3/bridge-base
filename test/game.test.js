@@ -387,11 +387,25 @@ test('beds of people who are coming back are not offered to others', () => {
   delete c.post;
   assert.equal(G.freeBeds(S), 1);
 });
-test('early recruits range from E at best to B or better, and improve', () => {
-  const tops = S => Array.from({ length: 4000 }, () => Math.max(...G.recruit(S).apt));
-  const S = G.newGame(), early = tops(S), share = (a, f) => a.filter(f).length / a.length;
-  assert.ok(share(early, x => x === 1) > 0.08 && share(early, x => x === 1) < 0.25, `${share(early, x => x === 1)}`);
-  assert.ok(share(early, x => x >= 4) > 0.05);
+test('early recruits are mostly D or E, and improve', () => {
+  const S = G.newGame(), share = f => Array.from({ length: 4000 }, () => Math.max(...G.recruit(S).apt)).filter(f).length / 4000;
+  const e = share(x => x === 1);
+  assert.ok(e > 0.15 && e < 0.35, `${e}`);
+  assert.ok(share(x => x >= 4) < 0.04);
+  S.story = G.before(S, 6);
+  assert.equal(share(x => x === 1), 0);
+  assert.ok(share(x => x >= 4) > 0.6);
+});
+test('a new game has one C, the rest D or E, and a recruiting job it can do', () => {
+  for (let seed = 1; seed <= 40; seed++) {
+    const S = G.newGame(seed), best = S.crew.map(c => Math.max(...c.apt)).sort();
+    assert.ok(best.at(-1) === 3 && best.at(-2) <= 2, `${best}`);
+    assert.equal(S.ops[1].kind, 'crew');
+    assert.ok(G.pickTeam(S, S.ops[1]));
+    const s = S.sectors[0]; s.vals = [...s.p.sol]; G.checkSector(S, 0);
+    G.setDept(S, 0, 0, 0); G.assign(S, 0, 0, S.crew[0].id);
+    assert.ok(G.canLaunch(S, S.ops[1]));
+  }
 });
 const underAttack = () => {
   const S = built();
@@ -764,7 +778,7 @@ test('teams get bigger and better, and story teams never change', () => {
   const first = G.laterOps(S), top = t => Math.max(...G.rollTeam('story', t, 0.7).flat().map(q => q[1]));
   assert.deepEqual(G.laterOps(S), first);
   assert.deepEqual([G.rollTeam('funds', 0).length, G.rollTeam('funds', 6.9).length, G.rollTeam('story', 0).length, G.rollTeam('story', 6.9).length], [2, 4, 3, 6]);
-  assert.deepEqual([top(0), top(6.9)], [3, 6]);
+  assert.deepEqual([top(0), top(6.9)], [2, 6]);
   assert.equal(first.length, S.chapters[0].ops.length - 1);
   for (let k = 0; k < 7; k++) for (const o of (S.story = G.before(S, k), G.laterOps(S))) {
     assert.equal(o.team.filter(p => p.length === 2).length, G.RULES.bothFrom.filter(f => k >= f).length);

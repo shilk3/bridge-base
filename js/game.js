@@ -28,15 +28,15 @@ export const RULES = {
   // The label on an operation: its platforms, plus this much for each hidden number, less Intel and undos. Medium and Hard start at these scores.
   rate: { hidden: 0.5, medium: 10, hard: 13 },
   choices: 80,
-  // How talented recruits are overall: each rolls between the lowest, which rises from the first sector to the last, and the highest.
-  talentLeast: [0.2, 0.8], talentMost: 1.25,
+  // How talented recruits are overall: each rolls between the lowest and the highest, which both rise from the first sector to the last.
+  talentLeast: [0.2, 0.8], talentMost: [0.9, 1.3],
   // Attacks start after this many story wins. The days between them are longer until the second sector is built.
   raidFrom: 4, raidSlow: [6, 8], raidEvery: [3, 5], warn: 1,
   raidDiff: 0.7, raidMoves: 1, raidSteps: [0.75, 1, 1.5], raidOut: 3,
   sideMin: 0.45, sideMax: 0.95,
   // Teams, from the start of the campaign to the end: how many people, and the grade their leader needs. Then the days
   // they are away, and the experience each brings back from a win in the skill they went for.
-  teamSize: { side: [2, 4], story: [3, 6] }, teamGrade: [3.2, 5.8], awayDays: { side: 2, story: 4 }, awaySpread: 1, teamXp: 3,
+  teamSize: { side: [2, 4], story: [3, 6] }, teamGrade: [2.3, 6], awayDays: { side: 2, story: 4 }, awaySpread: 1, teamXp: 3,
   veteran: 10, // operations won as part of the team
   // Places that need one person with two skills. Story teams get one more from each of these sectors on, counting from 0.
   // In side teams it is a chance, which grows by this much with every sector.
@@ -144,8 +144,8 @@ function newName(names) {
 }
 
 export function recruit(S) {
-  const t = tier(S), [a, b] = RULES.talentLeast, least = a + (b - a) * Math.min(1, t / SECTORS.length);
-  const talent = least + Math.random() * (RULES.talentMost - least), star = Math.floor(Math.random() * 5);
+  const t = tier(S), along = ([a, b]) => a + (b - a) * Math.min(1, t / SECTORS.length), least = along(RULES.talentLeast);
+  const talent = least + Math.random() * (along(RULES.talentMost) - least), star = Math.floor(Math.random() * 5);
   const apt = DEPTS.map((_, d) => clamp(Math.round(0.6 + talent * (Math.random() * (2.2 + t * 0.35) + (d === star ? 1.4 : 0))), 1, 6));
   if (bonus(S, 'talent')) { const top = apt.indexOf(Math.max(...apt)); apt[top] = Math.min(6, apt[top] + bonus(S, 'talent')); }
   return { id: S.nextId++, name: newName(S.crew.map(c => c.name)), apt, hurt: 0, xp: [0, 0, 0, 0, 0], rec: { won: 0, lost: 0, hurt: 0 } };
@@ -167,10 +167,13 @@ export function rollChapter(k, done = []) {
 export function newGame(seed = Math.floor(Math.random() * 1e9)) {
   const S = { v: 2, seed, day: 1, funds: RULES.startFunds, rp: 0, story: 0, side: 0, chapters: SECTORS.map((_, k) => rollChapter(k)), recent: [], won: false, sectors: [], crew: [], tech: [], ops: [], mission: null, report: null, raid: null, log: [], nextId: 1 };
   for (let i = 0; i < RULES.startCrew; i++) S.crew.push(recruit(S));
-  // Guarantee a playable opening: two people who can fight.
-  S.crew[0].apt[0] = 4; S.crew[1].apt[0] = 3;
+  // One C, in Strike, and everyone else D or E. Two of the Ds can always do the first recruiting job.
+  for (const c of S.crew) c.apt = c.apt.map(g => Math.min(g, 2));
+  S.crew[0].apt[0] = 3; S.crew[1].apt[0] = 2; S.crew[2].apt[4] = 2;
   openSector(S);
   rollOps(S);
+  const first = S.ops[1];
+  first.team = [[[4, 2]], [[0, 2]]]; first.diff = Math.round(now(S).diff * RULES.easiest);
   return S;
 }
 
