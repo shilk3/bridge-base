@@ -257,3 +257,5 @@ h3.band,.band h3{font:400 20px/1.15 "Saira Stencil One",Impact,sans-serif}
 .skill{list-style:none;display:grid;gap:6px;font-size:14px}.skill li{display:grid;grid-template-columns:26px 62px 14px minmax(0,1fr) 78px;gap:8px;align-items:center}.skill span{text-align:right}
 .skill s{height:8px;border-radius:4px;background:var(--line);overflow:hidden;text-decoration:none}.skill li:has(span:only-of-type) s:empty{visibility:hidden}.staff .skill s i{display:block;height:8px;border-radius:0;background:var(--accent)}
 .file .facts{grid-template-columns:repeat(3,minmax(0,1fr))}
+.staff .head b{font-size:12px;line-height:16px;white-space:nowrap}
+.staff .head b.long{font-size:10.5px}
