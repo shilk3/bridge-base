@@ -371,6 +371,28 @@ test('posting idle crew fills beds without moving anyone', () => {
   assert.equal(before - G.idle(S).length, n);
   assert.equal(G.postable(S), 0);
 });
+test('beds of people who are coming back are not offered to others', () => {
+  const S = built();
+  G.setDept(S, 0, 0, 0);
+  const pl = S.sectors[0].plats[0], cap = G.platforms(S).find(q => q.pl === pl).cap;
+  for (const c of S.crew.slice(0, cap)) G.assign(S, 0, 0, c.id);
+  while (G.idle(S).length < 2) S.crew.push(G.recruit(S));
+  assert.equal(G.freeBeds(S), 0);
+  const c = G.crewById(S, pl.crew[0]);
+  pl.crew.shift(); c.hurt = 3; c.post = [0, 0, 0];
+  assert.equal(G.freeBeds(S), 0);
+  const idle = G.idle(S).length;
+  G.postIdle(S);
+  assert.equal(G.idle(S).length, idle);
+  delete c.post;
+  assert.equal(G.freeBeds(S), 1);
+});
+test('early recruits range from E at best to B or better, and improve', () => {
+  const tops = S => Array.from({ length: 4000 }, () => Math.max(...G.recruit(S).apt));
+  const S = G.newGame(), early = tops(S), share = (a, f) => a.filter(f).length / a.length;
+  assert.ok(share(early, x => x === 1) > 0.08 && share(early, x => x === 1) < 0.25, `${share(early, x => x === 1)}`);
+  assert.ok(share(early, x => x >= 4) > 0.05);
+});
 const underAttack = () => {
   const S = built();
   S.story = G.before(S, 1); S.funds = 1e6;

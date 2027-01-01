@@ -28,6 +28,8 @@ export const RULES = {
   // The label on an operation: its platforms, plus this much for each hidden number, less Intel and undos. Medium and Hard start at these scores.
   rate: { hidden: 0.5, medium: 10, hard: 13 },
   choices: 80,
+  // How talented recruits are overall: each rolls between the lowest, which rises from the first sector to the last, and the highest.
+  talentLeast: [0.2, 0.8], talentMost: 1.25,
   // Attacks start after this many story wins. The days between them are longer until the second sector is built.
   raidFrom: 4, raidSlow: [6, 8], raidEvery: [3, 5], warn: 1,
   raidDiff: 0.7, raidMoves: 1, raidSteps: [0.75, 1, 1.5], raidOut: 3,
@@ -142,8 +144,9 @@ function newName(names) {
 }
 
 export function recruit(S) {
-  const ceil = 2.2 + tier(S) * 0.35, star = Math.floor(Math.random() * 5);
-  const apt = DEPTS.map((_, d) => clamp(Math.round(0.6 + Math.random() * ceil + (d === star ? 1.4 : 0)), 1, 6));
+  const t = tier(S), [a, b] = RULES.talentLeast, least = a + (b - a) * Math.min(1, t / SECTORS.length);
+  const talent = least + Math.random() * (RULES.talentMost - least), star = Math.floor(Math.random() * 5);
+  const apt = DEPTS.map((_, d) => clamp(Math.round(0.6 + talent * (Math.random() * (2.2 + t * 0.35) + (d === star ? 1.4 : 0))), 1, 6));
   if (bonus(S, 'talent')) { const top = apt.indexOf(Math.max(...apt)); apt[top] = Math.min(6, apt[top] + bonus(S, 'talent')); }
   return { id: S.nextId++, name: newName(S.crew.map(c => c.name)), apt, hurt: 0, xp: [0, 0, 0, 0, 0], rec: { won: 0, lost: 0, hurt: 0 } };
 }
@@ -441,8 +444,10 @@ export function transfer(S, ids, d) {
 }
 
 // Crew without a post who could fill an empty bed right now, without moving anyone else.
-export const openBeds = S => platforms(S).filter(q => q.pl.dept !== null && !q.pl.out && q.pl.crew.length < q.cap);
-export const freeBeds = S => openBeds(S).reduce((n, q) => n + q.cap - q.pl.crew.length, 0);
+// Beds nobody has a claim to. Anyone away or wounded who would come back to a platform has one there.
+const unclaimed = (S, q) => q.pl.dept === null || q.pl.out ? 0 : Math.max(0, q.cap - q.pl.crew.length - away(S, q.k, q.i).length);
+export const openBeds = S => platforms(S).filter(q => unclaimed(S, q));
+export const freeBeds = S => openBeds(S).reduce((n, q) => n + unclaimed(S, q), 0);
 export const postable = S => Math.min(idle(S).length, freeBeds(S));
 export function postIdle(S) {
   for (const c of idle(S)) {

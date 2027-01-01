@@ -267,3 +267,4 @@ h3.band,.band h3{font:400 20px/1.15 "Saira Stencil One",Impact,sans-serif}
 .staff .head strong{font-size:12.5px;line-height:25px}.staff .head button>b:empty{height:16px}
 .staff i.best{color:var(--ink);font-weight:700}
 @media(max-width:350px){.staff .head,.staff>button{grid-template-columns:minmax(0,1fr) repeat(6,23px)}.who .marks{grid-template-columns:repeat(6,23px)}.staff .head svg{width:22px;height:22px}.staff .head strong{font-size:11px;line-height:22px}.staff .head b{font-size:11px}.staff u[class],.staff u[class^=bd]{padding-inline:5px}}
+.slots{display:grid;gap:6px}.slots>div{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:60px;padding:8px 8px 8px 12px;background:var(--tint);border-radius:6px}.slots small{display:block;font-size:14px}.slots .now{padding:0 14px;color:var(--good)}.slots button{background:var(--panel)}.slots button.go{background:var(--accent)}

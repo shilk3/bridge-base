@@ -5,7 +5,10 @@ import { ART, icon, oct } from './art.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-const KEY = 'bridge-base-1';
+// Three campaigns can be kept. The first uses the key from when there was only one.
+const SLOTS = ['bridge-base-1', 'bridge-base-1-slot-2', 'bridge-base-1-slot-3'];
+let slot = 0;
+try { slot = Math.max(0, SLOTS.indexOf(localStorage.getItem('bridge-base-slot'))); } catch { /* storage blocked: play on */ }
 const C = 100, mid = v => v * C + C / 2;
 
 let S, view = 0, tab = 'ops', sel = null, manual = false, msg = '', undo = [], confirmNew = false, confirmQuit = false, jump = '';
@@ -18,8 +21,8 @@ let moving = false, moveNote = '', codeShown = '', incoming = null; // moving a 
 
 const current = () => S.mission || S.sectors[view];
 
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* storage blocked: play on */ } };
-const load = () => { try { const s = JSON.parse(localStorage.getItem(KEY)); return s?.v === 2 ? G.migrate(s) : null; } catch { return null; } };
+const save = () => { try { localStorage.setItem(SLOTS[slot], JSON.stringify(S)); return true; } catch { return false; /* storage blocked: play on */ } };
+const load = (i = slot) => { try { const s = JSON.parse(localStorage.getItem(SLOTS[i])); return s?.v === 2 ? G.migrate(s) : null; } catch { return null; } };
 
 function bridge(p, e, v, cls = '') {
   const [a, b] = p.edges[e].map(i => p.isl[i]), flat = a[1] === b[1];
@@ -158,7 +161,7 @@ const crewHead = `<li aria-hidden="true"><span class="muted">Grades, E to S</spa
 
 const stepList = () => S.won ? '' : `<h2 class="band">Chapter ${S.sectors.length} of ${G.SECTORS.length}: ${G.SECTORS[S.sectors.length - 1].name}</h2><div class="steps"><p>${G.plotOf(S.sectors.length - 1)}</p><ol>${G.steps(S).map((q, i, a) => `<li class="${q.done ? 'ok' : a.findIndex(w => !w.done) === i ? 'now' : ''}">${q.text}${q.done ? ' <b>Done</b>' : ''}</li>`).join('')}</ol>${G.canOpen(S).ok ? `<div class="acts"><button class="go" data-k="next" data-do="openNext">Open ${G.SECTORS[S.sectors.length].name}</button></div>` : ''}</div>`;
 // Everyone waiting, as the Barracks list shows them, and how many of them there are beds for.
-const waiting = () => { const n = G.idle(S).length, beds = G.freeBeds(S), hurt = S.crew.filter(c => c.hurt && !c.out).length; return `${n} crew ${n > 1 ? 'are' : 'is'} waiting in the barracks, and ${beds} platform bed${beds > 1 ? 's are' : ' is'} free.${hurt ? ` ${hurt} more ${hurt > 1 ? 'are' : 'is'} there healing.` : ''}`; };
+const waiting = () => { const n = G.idle(S).length, beds = G.freeBeds(S), hurt = S.crew.filter(c => c.hurt && !c.out).length; return `${n} crew ${n > 1 ? 'are' : 'is'} waiting in the barracks, and ${beds} platform bed${beds > 1 ? 's are' : ' is'} empty.${hurt ? ` ${hurt} more ${hurt > 1 ? 'are' : 'is'} there healing.` : ''}`; };
 // Auto fills empty beds with the best fit. Manual lists who is waiting, to be sent by hand.
 const assign = '<button class="go" data-k="post" data-do="post">Auto assign</button><button data-k="byhand" data-do="byHand">Manual assign</button>';
 const postButton = () => { const n = guiding() ? G.postable(S) : 0; return n ? `${report() ? `<p>${waiting()}</p>` : ''}<div class="acts">${assign}</div>` : ''; };
@@ -397,7 +400,7 @@ const PANELS = {
       ${postButton()}
       ${heal ? `<div class="acts"><button class="${G.canLaunchAny(S) ? '' : 'go'}" data-k="heal" data-do="heal">Rest ${heal} day${heal > 1 ? 's' : ''} until Strike is all back</button></div>` : ''}
       ${stepList()}
-      ${st ? `<h2 class="band sub">Chapter ${st.k + 1}: story operation ${st.i + 1} of ${st.of}</h2>${st.locked ? `<div class="lock"><b>Win ${wins(st.locked)} to unlock this</b>${meter(S.side, G.storyNeed(S))}</div>` : ''}<ul class="list">${row(st, 'story')}</ul>${rest.length ? `<div class="acts"><button data-k="later" data-do="later" aria-expanded="${later}">${later ? 'Hide later teams' : 'Teams you will need later'}</button></div>${later ? `<ul class="later">${rest.map((o, n) => `<li><span>${st.i + 2 + n}. ${o.name} <small>${some(G.awayFor(S, o), 'day')}</small></span><div class="team">${o.team.map(p => needs(p, false)).join('')}</div></li>`).join('')}</ul><p class="muted">Red means nobody in your crew can do it yet.</p>` : ''}` : ''}` : ''}
+      ${st ? `<h2 class="band sub">Chapter ${st.k + 1}: Story operation ${st.i + 1} of ${st.of}</h2>${st.locked ? `<div class="lock"><b>Win ${wins(st.locked)} to unlock this</b>${meter(S.side, G.storyNeed(S))}</div>` : ''}<ul class="list">${row(st, 'story')}</ul>${rest.length ? `<div class="acts"><button data-k="later" data-do="later" aria-expanded="${later}">${later ? 'Hide later teams' : 'Teams you will need later'}</button></div>${later ? `<ul class="later">${rest.map((o, n) => `<li><span>${st.i + 2 + n}. ${o.name} <small>${some(G.awayFor(S, o), 'day')}</small></span><div class="team">${o.team.map(p => needs(p, false)).join('')}</div></li>`).join('')}</ul><p class="muted">Red means nobody in your crew can do it yet.</p>` : ''}` : ''}` : ''}
       <h2 class="band">Side operations</h2><p class="muted">Optional jobs that build up your base. You do one a day, then a new set arrives.</p>
       <ul class="list">${S.ops.map((o, i) => row(o, i)).join('')}</ul>
       <div class="acts"><button data-k="rest" data-do="rest">Rest for a day</button></div>
@@ -500,14 +503,18 @@ function render() {
 }
 const menu = () => `<div class="split"><h2>Menu</h2><button data-k="unmenu" data-do="unmenu">Close</button></div>
   <a class="button" href="handbook.html">Handbook</a>
-  ${confirmNew ? '<p><b>Start again from day 1?</b> This erases your base, crew and progress for good.</p><div class="acts"><button class="go" data-k="new2" data-do="new2">Erase and start again</button><button data-k="keep" data-do="keep">Keep playing</button></div>' : '<button data-k="new" data-do="new">New game</button>'}
+  <h3 class="band">Your games</h3><div class="slots">${$('menubox').open ? SLOTS.map((_, i) => {
+    const s = i === slot ? S : load(i);
+    return `<div><span><b>Slot ${i + 1}</b><small>${s ? `Day ${+s.day}, chapter ${s.sectors.length}, ${s.crew.length} crew` : 'Empty'}</small></span>${i === slot ? '<b class="now">Playing</b>' : `<button ${s ? '' : 'class="go"'} data-k="slot${i}" data-do="slot" data-v="${i}">${s ? 'Play' : 'New game'}</button>`}</div>`;
+  }).join('') : ''}</div>
+  ${confirmNew ? `<p><b>Start slot ${slot + 1} again from day 1?</b> This erases its base, crew and progress for good.</p><div class="acts"><button class="go" data-k="new2" data-do="new2">Erase and start again</button><button data-k="keep" data-do="keep">Keep playing</button></div>` : `<button data-k="new" data-do="new">Start slot ${slot + 1} again</button>`}
   ${moving ? `<h3 class="band">Move your save</h3>${moveNote ? `<p role="status"><b>${moveNote}</b></p>` : ''}
-    ${incoming ? `<p>That save is on day ${+incoming.day} with ${incoming.crew.length} crew. Loading it replaces the game here, which is on day ${S.day} with ${S.crew.length} crew.</p><div class="acts"><button class="go" data-k="useSave" data-do="useSave">Load it</button><button data-k="dropSave" data-do="dropSave">Cancel</button></div>`
+    ${incoming ? `<p>That save is on day ${+incoming.day} with ${incoming.crew.length} crew. Loading it replaces the game in slot ${slot + 1}, which is on day ${S.day} with ${S.crew.length} crew.</p><div class="acts"><button class="go" data-k="useSave" data-do="useSave">Load it</button><button data-k="dropSave" data-do="dropSave">Cancel</button></div>`
     : `<p>Copy the code here, then open the game in the other place and load it there.</p><button data-k="copySave" data-do="copySave">Copy save code</button>
     ${codeShown ? `<textarea readonly rows="3" aria-label="Your save code">${codeShown}</textarea>` : ''}
     <label for="code">Paste a save code</label><textarea id="code" rows="3" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea><button data-k="readSave" data-do="readSave">Check this code</button>`}`
     : '<button data-k="move" data-do="move">Move your save</button>'}
-  <p class="muted">Your game saves after every move, in this browser only.</p>`;
+  <p class="muted">Your games save after every move, in this browser only.</p>`;
 const update = () => {
   save(); render();
   leap();
@@ -682,6 +689,15 @@ const ACT = {
   tech: v => { if (G.research(S, v)) delete looking[G.TECH.find(t => t.id === v).in]; },
   new: () => { confirmNew = true; },
   keep: () => { confirmNew = false; },
+  slot: v => {
+    if (!save()) { msg = 'Your browser won’t let the game save, so it can’t swap slots.'; ACT.unmenu(); return; }
+    slot = +v;
+    localStorage.setItem('bridge-base-slot', SLOTS[slot]);
+    S = load() || G.newGame();
+    fresh();
+    view = S.sectors.length - 1;
+    msg = `You are playing slot ${slot + 1}.`;
+  },
   new2: () => { S = G.newGame(); fresh(); },
 };
 
