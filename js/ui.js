@@ -158,7 +158,7 @@ const crewHead = `<li aria-hidden="true"><span class="muted">Grades, E to S</spa
 const stepList = () => S.won ? '' : `<h2 class="band">Chapter ${S.sectors.length} of ${G.SECTORS.length}: ${G.SECTORS[S.sectors.length - 1].name}</h2><div class="steps"><p>${G.plotOf(S.sectors.length - 1)}</p><ol>${G.steps(S).map((q, i, a) => `<li class="${q.done ? 'ok' : a.findIndex(w => !w.done) === i ? 'now' : ''}">${q.text}${q.done ? ' <b>Done</b>' : ''}</li>`).join('')}</ol>${G.canOpen(S).ok ? `<div class="acts"><button class="go" data-k="next" data-do="openNext">Open ${G.SECTORS[S.sectors.length].name}</button></div>` : ''}</div>`;
 // Auto fills empty beds with the best fit. Manual lists who is waiting, to be sent by hand.
 const assign = '<button class="go" data-k="post" data-do="post">Auto assign</button><button data-k="byhand" data-do="byHand">Manual assign</button>';
-const postButton = () => { const n = guiding() ? G.postable(S) : 0; return n ? `<p>${n} crew ${n > 1 ? 'are' : 'is'} waiting in the barracks for a post.</p><div class="acts">${assign}</div>` : ''; };
+const postButton = () => { const n = guiding() ? G.postable(S) : 0; return n ? `${report() ? `<p>${n} crew ${n > 1 ? 'are' : 'is'} waiting in the barracks for a post.</p>` : ''}<div class="acts">${assign}</div>` : ''; };
 
 // past is true for an old report opened from the list, which leaves out what to do next.
 function summary(r, past = false) {
@@ -362,7 +362,7 @@ const PANELS = {
     const full = G.beds(S) + G.barracks(S) - S.crew.length;
     if (G.raidDue(S)) { const o = G.raidOp(S); return `<h2>Under attack</h2><p><b>${o.name}.</b> You can’t launch anything else until you have dealt with this.</p>${raidFacts(o)}<p class="muted">You can still move crew first.</p><div class="acts"><button class="go" data-k="defend" data-do="defend">Defend</button></div>${postButton()}`; }
     const warn = G.raidSeen(S) ? `<div class="alarm"><h3>Attack expected ${soon()}</h3><p>The target is ${S.sectors[S.raid.k].plats[S.raid.i].dept === null ? 'an empty platform' : G.DEPTS[S.sectors[S.raid.k].plats[S.raid.i].dept].name} at ${G.SECTORS[S.raid.k].name}. ${G.totals(S).power < G.raidOp(S).diff ? `More power gives you more spare moves, up to ${Math.ceil(G.raidOp(S).diff * G.RULES.raidSteps.at(-1))}.` : 'Your power is good for the defence.'}</p></div>` : '';
-    return `<h2>Campaign</h2>${warn}${S.won ? '<p>The strait is open. You won the campaign, and your base is yours to keep running.</p>' : ''}<div class="facts pairs">${box('', '⚡ Power', G.totals(S).power, 'more power, more undos')}${box('', '📡 Intel', G.planLimit(S), `plan ${planText()}`)}</div><p class="muted">${full > 0 ? `You have room for ${full} more crew.` : 'You have no room for recruits.'}</p>
+    return `<h2>Campaign</h2>${warn}${S.won ? '<p>The strait is open. You won the campaign, and your base is yours to keep running.</p>' : ''}${full > 0 ? '' : '<p class="muted">You have no room for recruits. They will pay for passage instead.</p>'}
       ${postButton()}
       ${heal ? `<div class="acts"><button class="${G.canLaunchAny(S) ? '' : 'go'}" data-k="heal" data-do="heal">Rest ${heal} day${heal > 1 ? 's' : ''} until Strike is all back</button></div>` : ''}
       ${stepList()}
@@ -394,7 +394,7 @@ const PANELS = {
     if (show === 'misfit') list.sort((a, b) => gap(b) - gap(a));
     bySkill(list, sortBy, sortUp);
     const beds = d => all.filter(q => q.pl.dept === d).reduce((n, q) => n + q.cap - q.pl.crew.length, 0);
-    return `<h2>Crew</h2><p>You have ${S.crew.length} crew, and room for ${room} more. Recruits come from solving operations.</p>
+    return `<h2>Crew</h2><p>You have ${S.crew.length} crew, and room for ${room} more.</p>
       ${postButton()}
       <h3 class="band" id="showing">Filter crew</h3><div class="chips" role="group" aria-labelledby="showing">${views.map(([v, n]) => `<button class="${v >= 0 ? `bd${v}` : v === 'misfit' ? 'wide' : ''}" data-k="f${v}" data-do="crewOf" data-v="${v}" aria-pressed="${show === v}">${n} <b>${S.crew.filter(is(v)).length}</b></button>`).join('')}</div>
       <h3 class="band">Crew list</h3><p class="muted">Tap a skill to sort by it, and again for lowest first. Tap a name to see their record. Tap someone’s grades to select them, then choose where they go. The coloured grade is for the job they have now, and a tick means it’s their best skill. Numbers such as 5/16 are experience towards their next grade.</p>
