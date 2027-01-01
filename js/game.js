@@ -337,11 +337,6 @@ export function intelAt(out) {
   const n = intelLevel(out), from = n ? INTEL[n - 1].at : 0;
   return n === INTEL.length ? n : n + (out - from) / (INTEL[n].at - from);
 }
-// About how many more crew of average Intel grade it takes to gain the next point.
-export function crewToNext(S) {
-  const out = totals(S).out[1], next = INTEL[intelLevel(out)];
-  return next ? Math.ceil((next.at - out) * S.crew.length / S.crew.reduce((n, c) => n + c.apt[1], 0)) : 0;
-}
 // What a platform is worth if it makes out in department d. For Intel that is its share of what the whole crew add.
 export function platWorth(S, s, i, d, out) {
   if (d !== 1) return worth(d, out);

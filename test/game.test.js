@@ -607,14 +607,6 @@ test('an old report keeps what it showed on the day', () => {
   assert.ok(G.readSave(G.saveCode(S)));
 });
 
-test('the crew needed for the next Intel point is based on the average grade', () => {
-  const S = withIntel(15);
-  S.crew.forEach((c, i) => { if (i) c.apt[1] = 2; });
-  const mean = (15 + 2 * (S.crew.length - 1)) / S.crew.length;
-  assert.equal(G.crewToNext(S), Math.ceil(10 / mean));
-  assert.equal(G.crewToNext(withIntel(300)), 0);
-});
-
 test('a few Medical crew are enough to save the first day of healing', () => {
   for (const [out, days] of [[0, 4], [5, 4], [6, 3], [24, 3], [25, 2], [60, 1], [500, 1]]) {
     const S = built(); G.setDept(S, 0, 0, 4);

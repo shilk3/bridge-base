@@ -247,20 +247,22 @@ function whole() {
     const inner = `${d === null ? blank : icon(d)}<span><b>${name}</b> <small>${q.length ? `${ids.length} of ${cap} beds` : 'No platforms'}</small>${boxes(ids, cap)}</span><span><b>${value}</b>${d === null ? '' : held(q, d === 0 ? full.power : d === 1 ? fullLvl : d === 3 ? G.RULES.baseFunds + G.worth(3, full.out[3]) : G.worth(d, full.out[d]), d === 1 && fullLvl === lvl)}</span>`;
     return `<div>${inner}</div>`;
   };
-  // Every box says the same things in the same order: the total, what it does, and where it comes from.
-  const mean = (d, title, does, from) => `<div>${icon(d)}<span><b>${title}</b><em>${does}</em><small>${from}</small></span></div>`;
-  const adds = (base, crew, ups = 0) => `${base ? `You start with ${base}, and your` : 'Your'} crew add ${crew}${ups ? `, and upgrades add ${ups}` : ''}.`;
-  const more = G.crewToNext(S), extra = t.power - t.out[0];
+  // Every box says the same things in the same order, each on its own line: the total, what it does, where it
+  // comes from, what one person adds, and what it takes to reach the next step if there are steps.
+  const mean = (d, title, does, from) => `<div>${icon(d)}<span><b>${title}</b><em>${does}</em>${from.map(q => `<small>${q}</small>`).join('')}</span></div>`;
+  const adds = (base, crew, ups = 0) => `${base ? `You start with ${base}. ` : ''}Your crew add ${crew}.${ups ? ` Upgrades add ${ups}.` : ''}`;
+  const each = (n = 1, to = '') => `Each person adds ${n} (E) to ${n * 6} (S)${to}.`;
+  const extra = t.power - t.out[0];
   const cure = G.RULES.healAt.find(n => t.out[4] < n);
   return `<section class="whole"><h2>Whole base</h2>
     <div class="plats">${G.DEPTS.map((d, i) => row(i, d.name, i === 0 ? `${t.power} power` : i === 1 ? `Intel ${lvl}` : i === 3 ? `${t.income} funds a day` : makes(i, t.out[i]))).join('')}${row(null, 'No department', 'Nothing')}</div>
-    <h3 class="band">What this gets you</h3><p class="muted">Better grades add more, from E up to S.</p>
+    <h3 class="band">What this gets you</h3>
     <div class="means">
-      ${mean(0, `${t.power} power`, 'More undos, and harder operations to launch.', `${adds(0, t.out[0], extra)} Each crew member adds 1 to 6.`)}
-      ${mean(1, `Intel ${lvl}`, `Plan ${planText()}.`, `${adds(G.RULES.baseIntel, lvl - G.RULES.baseIntel)} ${up ? `About ${more} more crew would make it ${lvl + 1}.` : 'This is as high as it goes.'}`)}
-      ${mean(2, `${t.out[2]} research a day`, 'Buys upgrades in the Lab.', `${adds(0, t.out[2])} Each crew member adds 1 to 6.`)}
-      ${mean(3, `${t.income} funds a day`, 'Pays for new sectors.', `${adds(G.RULES.baseFunds, G.worth(3, t.out[3]))} Each crew member adds ${G.RULES.fundsPer} to ${G.RULES.fundsPer * 6}.`)}
-      ${mean(4, `${t.out[4]} healing`, `Wounds take ${some(t.heal, 'day')} to heal.`, `${adds(0, t.out[4])} ${t.heal > 1 && cure ? `Each crew member adds 1 to 6. At ${cure}, wounds take ${some(t.heal - 1, 'day')}.` : 'This is as fast as it gets.'}`)}
+      ${mean(0, `${t.power} power`, 'More undos, and harder operations to launch.', [adds(0, t.out[0], extra), each()])}
+      ${mean(1, `Intel ${lvl}`, `Plan ${planText()}.`, [adds(G.RULES.baseIntel, lvl - G.RULES.baseIntel), ...up ? [each(1, ' points'), `${some(up.at - t.out[1], 'more point')} ${up.at - t.out[1] === 1 ? 'makes' : 'make'} it Intel ${lvl + 1}.`] : ['This is as high as it goes.']])}
+      ${mean(2, `${t.out[2]} research a day`, 'Buys upgrades in the Lab.', [adds(0, t.out[2]), each()])}
+      ${mean(3, `${t.income} funds a day`, 'Pays for new sectors.', [adds(G.RULES.baseFunds, G.worth(3, t.out[3])), each(G.RULES.fundsPer)])}
+      ${mean(4, `${t.out[4]} healing`, `Wounds take ${some(t.heal, 'day')} to heal.`, [adds(0, t.out[4]), ...t.heal > 1 && cure ? [each(), `${cure - t.out[4]} more makes it ${some(t.heal - 1, 'day')}.`] : ['This is as fast as it gets.']])}
     </div></section>`;
 }
 
