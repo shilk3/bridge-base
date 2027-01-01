@@ -239,7 +239,7 @@ h3.band,.band h3{font:400 20px/1.15 "Saira Stencil One",Impact,sans-serif}
 .chips .wide{grid-column:span 2}
 .band.sub{background:light-dark(#0d6b6c,#124a52);font-size:20px;margin-top:0}
 /* A launch button that can't be used says why, so it has to be readable. */
-.op .launch button:disabled{opacity:1;background:var(--tint);color:var(--ink);border:2px dashed var(--soft);line-height:1.25}
+.op .launch button:disabled,.op .launch .none{opacity:1;background:var(--tint);color:var(--ink);border:2px dashed var(--soft);line-height:1.25}
 .band small{color:#fff}
 @media(max-width:879px){#jump{flex:1 1 100%}#jump>button{width:100%}}
 /* Nothing inside a panel can push it wider than the screen. */

@@ -329,8 +329,14 @@ const opOf = v => v === 'story' ? G.storyOp(S) : S.ops[+v];
 const inWords = place => place.map(([d, g]) => `${G.GRADES[g]} in ${G.DEPTS[d].name}`).join(' and ');
 const needs = (place, now = true) => `<span class="need ${S.crew.some(c => (!now || G.ready(c)) && G.meets(c, place)) ? '' : 'none'}" role="img" aria-label="${inWords(place)}">${place.map(([d, g]) => `${icon(d)}<b>${G.GRADES[g]}</b>`).join('<i>+</i>')}</span>`;
 function teamLine(o) {
-  const all = o.team.every(p => S.crew.some(c => G.ready(c) && G.meets(c, p))), away = some(G.awayFor(S, o), 'day');
-  return `<div class="team"><span>Team, away ${away}</span>${o.team.map(p => needs(p)).join('')}</div>${all ? G.pickTeam(S, o) ? '' : '<p class="muted">You don’t have enough different people ready for this team.</p>' : '<p class="muted">Nobody ready can fill the red places.</p>'}`;
+  const away = some(G.awayFor(S, o), 'day');
+  return `<div class="team"><span>Team, away ${away}</span>${o.team.map(p => needs(p)).join('')}</div>${G.pickTeam(S, o) ? '' : `<p class="muted">${whyNot(o).join('<br>')}</p>`}`;
+}
+// Why there is no team: people to train or recruit, or people to wait for.
+function whyNot(o) {
+  const short = o.team.filter(p => !S.crew.some(c => G.ready(c) && G.meets(c, p)));
+  if (short.length) return [...new Set(short.map(p => S.crew.some(c => G.meets(c, p)) ? `Your crew with ${inWords(p)} are away or wounded.` : `Nobody in your crew has ${inWords(p)}.`))];
+  return [G.pickTeam({ crew: S.crew.map(c => ({ ...c, hurt: 0, out: 0 })) }, o) ? 'Some of the people you need are away or wounded.' : 'You need more people with these grades. One person can’t fill two places.'];
 }
 // Each place starts sorted by the skill it needs.
 const unsort = () => { squad.by = undefined; squad.up = false; };
@@ -388,9 +394,9 @@ const PANELS = {
     const ready = S.sectors[0].solved, st = G.storyOp(S);
     if (!ready) return '<h2>Campaign</h2><p>Corrigan’s ships have closed the strait. Build a base, gather a crew and break the blockade, one sector at a time.</p>' + stepList();
     const row = (o, id) => {
-      const ok = G.strong(S, o);
+      const ok = G.strong(S, o), team = !!G.pickTeam(S, o);
       return `<li class="row op"><h3>${o.name}${o.good ? ' <b class="goodtag">Well paid</b>' : ''}${o.fog ? ' <b class="fogtag">Fog</b>' : ''}</h3>${o.text ? `<p>${o.text}</p>` : ''}${facts(o)}${teamLine(o)}
-        <div class="launch"><button class="${id === 'story' ? 'go' : ''}" data-k="op${id}" data-do="op" data-v="${id}" ${ok ? '' : 'disabled'}>${ok ? 'Choose team' : o.locked ? `Locked until you win ${wins(o.locked)}` : `Needs ${Math.ceil(o.diff * G.RULES.minPower)} power, you have ${G.totals(S).power}`}</button></div></li>`;
+        <div class="launch"><button class="${ok && !team ? 'none' : id === 'story' ? 'go' : ''}" data-k="op${id}" data-do="op" data-v="${id}" ${ok ? '' : 'disabled'}>${ok ? team ? 'Choose team' : 'No team available' : o.locked ? `Locked until you win ${wins(o.locked)}` : `Needs ${Math.ceil(o.diff * G.RULES.minPower)} power, you have ${G.totals(S).power}`}</button></div></li>`;
     };
     const heal = G.strikeHeal(S), rest = st ? G.laterOps(S) : [];
     const full = G.beds(S) + G.barracks(S) - S.crew.length;
