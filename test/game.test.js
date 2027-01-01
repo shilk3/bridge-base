@@ -771,3 +771,17 @@ test('attacks start in the first sector after enough story wins, and come more o
   assert.ok(Math.min(...slow) > Math.max(...fast), `${slow} ${fast}`);
   assert.equal(Math.max(...slow) - Math.min(...slow), G.RULES.raidSlow[1] - G.RULES.raidSlow[0]);
 });
+
+test('records count wins, failures and wounds, and veterans are spared unless the whole team are', () => {
+  const S = built(), team = S.crew.slice(0, 3), ids = team.map(c => c.id), op = { ...S.ops[0], team: ids.map(() => [[0, 1]]) };
+  const back = () => S.crew.forEach(c => { c.hurt = 0; delete c.out; });
+  team[0].rec.won = G.RULES.veteran - 1;
+  assert.equal(G.veteran(team[0]), false);
+  G.finishOp(S, op, true, ids); assert.deepEqual([S.log[0].report.vets, team[1].rec.won], [[team[0].name], 1]);
+  for (let n = 1; n <= 30; n++) { back(); G.finishOp(S, op, false, ids); assert.equal(team[0].hurt, 0); assert.equal(team[0].rec.lost, n); }
+  assert.equal(team[1].rec.hurt + team[2].rec.hurt, 30);
+  team.forEach(c => { c.rec.won = G.RULES.veteran; }); back(); G.finishOp(S, op, false, ids);
+  assert.equal(team.filter(c => c.hurt).length, 1);
+  delete team[1].rec; S.log = [{ day: 1, report: { won: true, team: [team[1].name], hurt: [] } }, { day: 1, report: { won: false, team: [team[1].name], hurt: [team[1].name] } }, { day: 2 }];
+  G.migrate(S); assert.deepEqual(team[1].rec, { won: 1, lost: 1, hurt: 1 });
+});

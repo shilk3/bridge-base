@@ -33,6 +33,7 @@ export const RULES = {
   // Teams, from the start of the campaign to the end: how many people, and the grade their leader needs. Then the days
   // they are away, and the experience each brings back from a win in the skill they went for.
   teamSize: { side: [2, 4], story: [3, 6] }, teamGrade: [3.2, 5.8], awayDays: { side: 2, story: 4 }, awaySpread: 1, teamXp: 3,
+  veteran: 10, // operations won as part of the team
   // Places that need one person with two skills. Story teams get one more from each of these sectors on, counting from 0.
   // In side teams it is a chance, which grows by this much with every sector.
   bothFrom: [1, 3, 5], bothChance: 0.12,
@@ -142,8 +143,9 @@ export function recruit(S) {
   const ceil = 2.2 + tier(S) * 0.35, star = Math.floor(Math.random() * 5);
   const apt = DEPTS.map((_, d) => clamp(Math.round(0.6 + Math.random() * ceil + (d === star ? 1.4 : 0)), 1, 6));
   if (bonus(S, 'talent')) { const top = apt.indexOf(Math.max(...apt)); apt[top] = Math.min(6, apt[top] + bonus(S, 'talent')); }
-  return { id: S.nextId++, name: newName(S.crew.map(c => c.name)), apt, hurt: 0, xp: [0, 0, 0, 0, 0] };
+  return { id: S.nextId++, name: newName(S.crew.map(c => c.name)), apt, hurt: 0, xp: [0, 0, 0, 0, 0], rec: { won: 0, lost: 0, hurt: 0 } };
 }
+export const veteran = c => (c.rec?.won || 0) >= RULES.veteran;
 
 const around = (n, spread) => Math.max(1, n - spread + Math.floor(Math.random() * (2 * spread + 1)));
 
@@ -217,6 +219,11 @@ export function migrate(S) {
   }
   // That could leave someone with more than their next grade takes.
   for (const c of S.crew) c.xp.forEach((n, d) => { if (c.apt[d] < 6 && n >= RULES.grow[c.apt[d]]) { c.apt[d]++; c.xp[d] = 0; } });
+  // Records used not to be kept. The saved reports cover the latest part of them.
+  for (const c of S.crew) if (!c.rec) {
+    const all = S.log.map(l => l.report).filter(Boolean), went = all.filter(r => r.team?.includes(c.name));
+    c.rec = { won: went.filter(r => r.won).length, lost: went.filter(r => !r.won).length, hurt: all.filter(r => r.hurt?.includes(c.name)).length };
+  }
   if (!S.chapters) rollChapters(S);
   // Operations used to need no team.
   if (S.ops.some(o => !o.team)) { for (const o of S.ops) o.team ||= rollTeam(o.kind, tier(S)); ease(S); }
@@ -587,6 +594,7 @@ function wound(S, n, ids = platforms(S).filter(q => q.pl.dept === 0).flatMap(q =
   while (n-- > 0 && fit.length) {
     const c = fit.splice(Math.floor(Math.random() * fit.length), 1)[0];
     c.hurt = days + !c.out; // endDay takes one off straight away, but not while they are away
+    c.rec.hurt++;
     rest(S, c);
     names.push(c.name);
   }
@@ -615,7 +623,10 @@ export function finishOp(S, op, won, team = []) {
   const count = () => ({ Power: totals(S).power, Intel: planLimit(S), Research: S.rp, Funds: S.funds, Crew: S.crew.length });
   const r = { won, name: op.name, kind: op.kind, finale: !!op.finale, day: S.day, before: count(), cash: 0, rp: 0, recruits: [], lost: 0, hurt: [], up: [] };
   for (const id of team) { const c = crewById(S, id); rest(S, c); c.out = awayFor(S, op) + 1; } // endDay takes one off straight away
-  r.team = team.map(id => crewById(S, id).name); r.away = awayFor(S, op);
+  const went = team.map(id => crewById(S, id)), old = went.filter(veteran);
+  for (const c of went) c.rec[won ? 'won' : 'lost']++;
+  r.vets = went.filter(c => veteran(c) && !old.includes(c)).map(c => c.name);
+  r.team = went.map(c => c.name); r.away = awayFor(S, op);
   let text;
   if (won) {
     const gains = [];
@@ -642,7 +653,9 @@ export function finishOp(S, op, won, team = []) {
     pl.out = RULES.raidOut + 1; // endDay takes one off straight away
     text = `${op.name}: the attack got through. The platform is out of action for ${RULES.raidOut} days.${hurt.length ? ` Wounded: ${hurt.join(', ')}.` : ''}`;
   } else {
-    const hurt = r.hurt = wound(S, 1 + Math.min(2, Math.floor(tier(S) / 2)) - bonus(S, 'safe'), team.length ? team : undefined);
+    // Veterans get away unhurt, unless there is nobody else to look after.
+    const green = went.filter(c => !veteran(c)).map(c => c.id);
+    const hurt = r.hurt = wound(S, 1 + Math.min(2, Math.floor(tier(S) / 2)) - bonus(S, 'safe'), green.length ? green : team.length ? team : undefined);
     text = `${op.name}: failed.${hurt.length ? ` Wounded: ${hurt.join(', ')}.` : ' Everyone got back unhurt.'}`;
   }
   if (op.kind === 'raid') S.raid = null;

@@ -10,7 +10,7 @@ const C = 100, mid = v => v * C + C / 2;
 
 let S, view = 0, tab = 'ops', sel = null, manual = false, msg = '', undo = [], confirmNew = false, confirmQuit = false, jump = '';
 let old = null, older = false, logY = 0; // the old report being read, whether all are listed, and where the list was
-let show = 'all', sortBy = null, sortUp = false, picked = new Set(); // the Crew screen: who is listed, in what order, and who is selected
+let show = 'all', sortBy = null, sortUp = false, picked = new Set(), filed = null; // the Crew screen: who is listed, in what order, who is selected, and whose record is open
 let squad = null, later = false; // the team being chosen: { v: which operation, ids: who, at: the place being filled }
 let looking = {}; // the upgrade being read about on each branch of the Lab, if not the next one
 let moving = false, moveNote = '', codeShown = '', incoming = null; // moving a save, in the menu
@@ -148,9 +148,10 @@ function next() {
 
 // Anything that keeps someone from working, in a few words.
 const state = c => c.out ? `Away, ${some(c.out, 'day')}${c.hurt ? ', wounded' : ''}` : c.hurt ? `Wounded, ${some(c.hurt, 'day')}` : '';
+const star = c => G.veteran(c) ? ' <span class="vet" role="img" aria-label="Veteran" title="Veteran">★</span>' : '';
 function crewRow(c, button) {
   const top = Math.max(...c.apt);
-  return `<li><span>${esc(c.name)}${G.ready(c) || c.id === undefined ? '' : `<span class="hurt">${state(c)}</span>`}</span>${c.apt.map((a, d) => `<b class="${a === top ? 'top' : ''}" title="${G.DEPTS[d].name}">${G.GRADES[a]}</b>`).join('')}${button}</li>`;
+  return `<li><span>${esc(c.name)}${star(c)}${G.ready(c) || c.id === undefined ? '' : `<span class="hurt">${state(c)}</span>`}</span>${c.apt.map((a, d) => `<b class="${a === top ? 'top' : ''}" title="${G.DEPTS[d].name}">${G.GRADES[a]}</b>`).join('')}${button}</li>`;
 }
 const crewHead = `<li aria-hidden="true"><span class="muted">Grades, E to S</span>${ART.map((_, d) => icon(d)).join('')}<span></span></li>`;
 
@@ -171,6 +172,7 @@ function summary(r, past = false) {
     ${past ? '' : `<p>${raid ? r.won ? 'Your base is safe, and everyone at work has learned from it.' : `The platform is out of action for ${G.RULES.raidOut} days. It produces nothing until it is repaired. On the board, yellow bridges are the ones you had left.` : r.won ? story ? S.won ? 'The last blockade is broken. You have won the campaign.' : r.finale ? 'That was the last operation of this chapter. The waters ahead are open to you.' : 'That moves the campaign forward. The next story operation needs more side wins first.' : 'This job is finished. A new set of side operations is ready.'
       : `No reward this time.${story ? ' You can try this story operation again, with a new puzzle.' : ' New side operations have arrived.'}${S.mission ? ' On the board, red crosses mark any wrong bridges and yellow bridges are the ones you had left.' : ''}`}</p>`}
     ${r.team?.length ? `<p><b>Team:</b> ${r.team.map(esc).join(', ')}. ${past ? 'Away' : 'They are away'} for ${some(r.away, 'day')}.</p>` : ''}
+    ${r.vets?.length ? `<p><b>★ New veteran${r.vets.length > 1 ? 's' : ''}:</b> ${r.vets.map(esc).join(', ')}.</p>` : ''}
     ${r.hurt.length ? `<p><b>Wounded:</b> ${r.hurt.map(esc).join(', ')}. ${r.team?.length ? `${some(r.heal, 'day')} to heal once back.</p>` : `${past ? 'Out for' : 'Resting in the barracks for'} ${some(r.heal, 'day')}.</p>`}` : ''}
     ${r.lost ? `<p>You had no bed for ${r.lost} recruit${r.lost > 1 ? 's' : ''}, so ${r.lost > 1 ? 'they' : 'that one'} paid for passage instead. It’s included in the funds above.</p>` : ''}
     ${joined.length ? `<h3 class="band">New recruits</h3><ul class="crew">${crewHead}${joined.map(c => crewRow(c, '<span></span>')).join('')}</ul>${past ? '' : postButton()}` : ''}
@@ -329,7 +331,17 @@ const bySkill = (list, d, up) => d === null ? list : list.sort((a, b) => (b.apt[
 // Someone in a list: their job, experience and grades. by marks the skills that matter.
 function person(c, d, act, on, by = []) {
   const top = Math.max(...c.apt);
-  return `<button data-k="c${c.id}" data-do="${act}" data-v="${c.id}" aria-pressed="${on}"><span><b>${esc(c.name)}</b><small><u class="${d >= 0 ? `bd${d}` : ''}">${d >= 0 ? G.DEPTS[d].name : c.out ? 'Away' : 'Barracks'}${c.apt[d] === top ? ' ✓' : ''}</u>${d >= 0 ? ` ${c.apt[d] < 6 ? `${Math.floor(c.xp[d])}/${G.RULES.grow[c.apt[d]]}` : 'Top grade'}` : ''}${G.ready(c) ? d >= 0 && G.settling(c, d) ? ' <em>Starts tomorrow</em>' : '' : ` <em>${state(c).replace(/^Away, (\d+ days?)/, '$1 left')}</em>`}</small></span>${c.apt.map((a, k) => `<i class="${a === top ? 'top' : ''} ${by.includes(k) ? 'by' : ''} ${d === k ? `bd${k}` : ''}" title="${G.DEPTS[k].name}">${G.GRADES[a]}</i>`).join('')}</button>`;
+  const who = `<span><b>${esc(c.name)}</b><small><u class="${d >= 0 ? `bd${d}` : ''}">${d >= 0 ? G.DEPTS[d].name : c.out ? 'Away' : 'Barracks'}${c.apt[d] === top ? ' ✓' : ''}</u>${d >= 0 ? ` ${c.apt[d] < 6 ? `${Math.floor(c.xp[d])}/${G.RULES.grow[c.apt[d]]}` : 'Top grade'}` : ''}${G.ready(c) ? d >= 0 && G.settling(c, d) ? ' <em>Starts tomorrow</em>' : '' : ` <em>${state(c).replace(/^Away, (\d+ days?)/, '$1 left')}</em>`}${star(c)}</small></span>`, marks = c.apt.map((a, k) => `<i class="${a === top ? 'top' : ''} ${by.includes(k) ? 'by' : ''} ${d === k ? `bd${k}` : ''}" title="${G.DEPTS[k].name}">${G.GRADES[a]}</i>`).join('');
+  if (act !== 'pick') return `<button data-k="c${c.id}" data-do="${act}" data-v="${c.id}" aria-pressed="${on}">${who}${marks}</button>`;
+  // On the Crew screen the name opens their record, and the grades select them.
+  return `<div class="who ${on ? 'on' : ''}"><button class="tag" data-k="n${c.id}" data-do="file" data-v="${c.id}" aria-expanded="${filed === c.id}">${who}</button><button class="marks" data-k="c${c.id}" data-do="pick" data-v="${c.id}" aria-pressed="${on}" aria-label="Select ${esc(c.name)}. ${c.apt.map((a, k) => `${G.DEPTS[k].name} ${G.GRADES[a]}`).join(', ')}">${marks}</button></div>${filed === c.id ? record(c) : ''}`;
+}
+// What someone has done, and how far they are from their next grade in every department.
+function record(c) {
+  const { won, lost, hurt } = c.rec, left = G.RULES.veteran - won;
+  return `<div class="file"><div class="facts">${box('', 'Won', won, won === 1 ? 'time' : 'times')}${box('', 'Failed', lost, lost === 1 ? 'time' : 'times')}${box('', 'Wounded', hurt, hurt === 1 ? 'time' : 'times')}</div>
+    <p>${left > 0 ? `<b>${some(left, 'more win')}</b> to become a veteran.` : '<b>★ Veteran.</b> Not wounded when an operation fails, unless the whole team are veterans.'}</p>
+    <ul class="skill">${G.DEPTS.map((q, d) => { const a = c.apt[d], need = G.RULES.grow[a], n = Math.floor(c.xp[d]); return `<li>${icon(d)}<b>${q.name}</b><b>${G.GRADES[a]}</b>${a < 6 ? `<s aria-hidden="true"><i style="width:${Math.min(100, n / need * 100)}%"></i></s><span>${n}/${need} to ${G.GRADES[a + 1]}</span>` : '<s></s><span>Top grade</span>'}</li>`; }).join('')}</ul></div>`;
 }
 
 // A price that fits on a small platform, such as 840, 1.1k or 38k.
@@ -385,7 +397,7 @@ const PANELS = {
     return `<h2>Crew</h2><p>You have ${S.crew.length} crew, and room for ${room} more. Recruits come from solving operations.</p>
       ${postButton()}
       <h3 class="band" id="showing">Filter crew</h3><div class="chips" role="group" aria-labelledby="showing">${views.map(([v, n]) => `<button class="${v >= 0 ? `bd${v}` : v === 'misfit' ? 'wide' : ''}" data-k="f${v}" data-do="crewOf" data-v="${v}" aria-pressed="${show === v}">${n} <b>${S.crew.filter(is(v)).length}</b></button>`).join('')}</div>
-      <h3 class="band">Crew list</h3><p class="muted">Tap a skill to sort by it, and again for lowest first. Tap people to select them, then choose where they go. The coloured grade is for the job they have now, and a tick means it’s their best skill. Numbers such as 5/16 are experience towards their next grade.</p>
+      <h3 class="band">Crew list</h3><p class="muted">Tap a skill to sort by it, and again for lowest first. Tap a name to see their record. Tap someone’s grades to select them, then choose where they go. The coloured grade is for the job they have now, and a tick means it’s their best skill. Numbers such as 5/16 are experience towards their next grade.</p>
       <p class="muted"><b>Changing department costs a day.</b> People make nothing on their first day in a new one.</p>
       <div class="staff"><div class="head"><button data-k="pickall" data-do="pickAll" ${list.length ? '' : 'disabled'}>${list.length && list.every(c => picked.has(c.id)) ? 'Select none' : 'Select all'}</button>${skills('sort', sortBy, sortUp)}</div>
       ${list.map(c => person(c, posts.get(c.id), 'pick', picked.has(c.id), sortBy === null ? [] : [sortBy])).join('') || '<p>Nobody here.</p>'}</div>
@@ -518,7 +530,7 @@ function fresh() {
 }
 const ACT = {
   sector: v => { view = +v; sel = null; undo = []; msg = ''; },
-  tab: v => { squad = null; looking = {}; if (report()) ACT.home(); document.body.style.minHeight = ''; tab = v; picked.clear(); msg = ''; if (phone.matches) scrollTo(0, 0); },
+  tab: v => { squad = null; looking = {}; if (report()) ACT.home(); document.body.style.minHeight = ''; tab = v; picked.clear(); filed = null; msg = ''; if (phone.matches) scrollTo(0, 0); },
   open: () => { if (G.openSector(S)) { undo = []; msg = ''; tab = 'base'; } },
   openNext: () => {
     if (!G.openSector(S)) return;
@@ -584,6 +596,7 @@ const ACT = {
     [squad.by, squad.up] = nextSort(squad.by === undefined ? own : squad.by, squad.up, +v);
     if (squad.by === null) unsort();
   },
+  file: v => { filed = filed === +v ? null : +v; },
   pick: v => { if (!picked.delete(+v)) picked.add(+v); msg = ''; },
   pickAll: () => {
     const ids = [...document.querySelectorAll('[data-do=pick]')].map(q => +q.dataset.v), all = ids.every(id => picked.has(id));
