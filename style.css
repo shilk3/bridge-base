@@ -262,3 +262,5 @@ h3.band,.band h3{font:400 20px/1.15 "Saira Stencil One",Impact,sans-serif}
 /* The skills stay in view under the top bar, and under any message, while their list scrolls. */
 .staff .head{position:sticky;top:var(--head,0px);z-index:1;background:var(--panel);margin:0 -16px;padding:4px 22px 4px 16px}
 @media(max-width:879px){.staff .head{top:calc(var(--head,0px) + var(--note,0px))}}
+/* Difficulty is as tall as the rewards beside it, one or two. */
+.facts.pairs>:first-child:nth-last-child(3){grid-row:span 2}

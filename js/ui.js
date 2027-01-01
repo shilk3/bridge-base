@@ -247,7 +247,7 @@ function whole() {
 
 const makes = (d, out, s, i) => `${s ? G.platWorth(S, s, i, d, out) : G.worth(d, out)} ${G.MAKES[d].unit}${G.MAKES[d].daily ? ' a day' : ''}`;
 
-// An operation at a glance: size, difficulty with the help you have, and reward.
+// An operation at a glance: difficulty, with the size and help that decide it, and reward.
 const box = (cls, label, value, more) => `<div class="${cls}"><span>${label}</span><b>${value}</b><small>${more}</small></div>`;
 const pays = { funds: ['💰', 'pay3', 'funds'], rp: ['🔬', 'pay2', 'research'], crew: ['👥', 'pay1', 'recruit'] };
 const some = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -262,7 +262,7 @@ function facts(o) {
   const hard = power < need ? ['no', '⛔', 'Too hard', `needs ${need} power`] 
     : [...[['easy', '🟢', 'Easy'], ['fair', '🟠', 'Medium'], ['hard', '🔴', 'Hard']][G.hardness(S, o)], `${atOnce()}<br>${some(G.undos(S, o), 'undo')}`];
   const [face, cls, unit] = pays[o.kind] || pays.funds;
-  return `<div class="facts ${o.kind === 'story' ? 'pairs' : ''}">${box('', '🧩 Size', o.n, o.fog ? 'platforms, some hidden' : 'platforms')}${box(hard[0], `${hard[1]} Difficulty`, hard[2], hard[3])}${
+  return `<div class="facts pairs">${box(hard[0], `${hard[1]} Difficulty`, hard[2], `${o.n} platforms${o.fog ? ', some hidden' : ''}<br>${hard[3]}`)}${
     box(cls, `${face} Reward`, o.kind === 'story' ? o.cash : o.reward, o.kind === 'crew' && o.reward > 1 ? 'recruits' : unit)}${
     o.kind === 'story' ? box('pay1', '👥 Reward', o.reward, o.reward > 1 ? 'recruits' : 'recruit') : ''}</div>`;
 }
