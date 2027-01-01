@@ -338,20 +338,20 @@ function whyNot(o) {
   if (short.length) return [...new Set(short.map(p => S.crew.some(c => G.meets(c, p)) ? `Your crew with ${inWords(p)} are away or wounded.` : `Nobody in your crew has ${inWords(p)}.`))];
   return [G.pickTeam({ crew: S.crew.map(c => ({ ...c, hurt: 0, out: 0 })) }, o) ? 'Some of the people you need are away or wounded.' : 'You need more people with these grades. One person can’t fill two places.'];
 }
-// Each place starts sorted by the skill it needs.
-const unsort = () => { squad.by = undefined; squad.up = false; };
+// Each place starts sorted by the skill it needs, lowest first, because a higher grade than it asks for doesn't help.
+const unsort = () => { squad.by = undefined; squad.up = true; };
 // Choosing who goes.
 function muster() {
   const o = opOf(squad.v), { ids, at } = squad, place = o.team[at], who = ids.filter(Boolean), full = !ids.includes(null);
   const t = G.without(S, []), u = G.without(S, who), days = some(G.awayFor(S, o), 'day'), posts = new Map(G.platforms(S).flatMap(q => q.pl.crew.map(id => [id, q.pl.dept])));
   const able = S.crew.filter(c => G.meets(c, place) && (ids[at] === c.id || !ids.includes(c.id))), sum = c => place.reduce((n, [d]) => n + c.apt[d], 0);
   const by = squad.by === undefined ? place.length > 1 ? null : place[0][0] : squad.by;
-  const list = bySkill(able.filter(G.ready).sort((a, b) => sum(b) - sum(a)), by, squad.up), busy = able.length - list.length;
+  const list = bySkill(able.filter(G.ready).sort((a, b) => (sum(a) - sum(b) || total(a) - total(b)) * (squad.up || by === null ? 1 : -1)), by, squad.up), busy = able.length - list.length;
   const best = list.length ? null : S.crew.filter(c => G.ready(c) && !ids.includes(c.id)).sort((a, b) => sum(b) - sum(a))[0];
   return `<h2>${o.name}</h2><p>Choose who goes. They are away for ${days}, win or lose, and their posts make nothing until they are back. A win teaches them the skills they went for. If you fail, they are the ones who get hurt.</p>
     <ol class="places" id="places">${o.team.map((p, n) => `<li><button data-k="place${n}" data-do="place" data-v="${n}" aria-pressed="${n === at}">${needs(p)}<span>${ids[n] ? esc(G.crewById(S, ids[n]).name) : 'Choose'}</span></button></li>`).join('')}</ol>
     <h3 class="band">${inWords(place)}, or better</h3>
-    ${list.length ? `<div class="staff"><div class="head"><small>Tap a skill to sort</small>${skills('order', by, squad.up)}</div>${list.map(c => person(c, posts.get(c.id), 'join', ids[at] === c.id, place.map(([d]) => d))).join('')}</div>`
+    ${list.length ? `<p class="muted">A higher grade than this doesn’t help, so the list starts with the lowest.</p><div class="staff"><div class="head"><small>Tap a skill to sort</small>${skills('order', by, squad.up)}</div>${list.map(c => person(c, posts.get(c.id), 'join', ids[at] === c.id, place.map(([d]) => d))).join('')}</div>`
       : `<p>Nobody else ready can do this.${best ? ` The closest is ${esc(best.name)}, with ${place.map(([d]) => `${G.GRADES[best.apt[d]]} in ${G.DEPTS[d].name}`).join(' and ')}.` : ''}</p>`}
     ${busy ? `<p class="muted">${busy} more could, but ${busy > 1 ? 'are' : 'is'} away or wounded.</p>` : ''}
     <h3 class="band">Your base while they’re away</h3>
@@ -598,7 +598,7 @@ const ACT = {
     if (S.mission) { undo.push(keepPlan()); S.mission.plan = {}; S.mission.order = []; msg = ''; return; }
     const s = S.sectors[view]; undo.push([...s.vals]); s.vals = s.vals.map(() => 0); msg = '';
   },
-  op: v => { const op = opOf(v); if (op && G.strong(S, op)) { logY = scrollY; squad = { v, ids: op.team.map(() => null), at: 0 }; msg = ''; scrollTo(0, 0); } },
+  op: v => { const op = opOf(v); if (op && G.strong(S, op)) { logY = scrollY; squad = { v, ids: op.team.map(() => null), at: 0 }; unsort(); msg = ''; scrollTo(0, 0); } },
   place: v => { squad.at = +v; unsort(); },
   join: v => {
     const { ids, at } = squad, on = ids[at] !== +v;
@@ -657,8 +657,10 @@ const ACT = {
   sort: v => { [sortBy, sortUp] = nextSort(sortBy, sortUp, +v); },
   order: v => {
     const place = opOf(squad.v).team[squad.at], own = place.length > 1 ? null : place[0][0];
+    if (own === +v && squad.by === undefined) { squad.by = own; squad.up = false; return; } // already lowest first
     [squad.by, squad.up] = nextSort(squad.by === undefined ? own : squad.by, squad.up, +v);
     if (squad.by === null) unsort();
+    else if (squad.by === own && squad.up) unsort();
   },
   file: v => { filed = filed === +v ? null : +v; },
   pick: v => { if (!picked.delete(+v)) picked.add(+v); msg = ''; },
