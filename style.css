@@ -80,7 +80,7 @@ g[data-i]{cursor:pointer}
 .depts svg{width:44px;height:44px}
 .depts button[aria-pressed=true]{box-shadow:0 0 0 3px var(--panel),0 0 0 6px var(--ink)}
 .bd0{background:#f58a62}.bd1{background:#7fb2f0}.bd2{background:#c39be6}.bd3{background:#f7cf52}.bd4{background:#e3ecea}
-.acts{display:flex;flex-wrap:wrap;gap:8px}
+.acts{display:flex;flex-wrap:wrap;gap:8px}.acts>button{flex:1 1 auto}
 .crew{display:grid;gap:4px;list-style:none}
 .crew li{display:grid;grid-template-columns:minmax(0,1fr) repeat(5,20px) 64px;gap:4px;align-items:center;font-size:15px}
 .crew button{padding:4px;font-size:14px}
