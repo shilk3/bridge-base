@@ -262,7 +262,7 @@ function whole() {
       ${mean(1, `Intel ${lvl}`, `Plan ${planText()}.`, [adds('Intel', G.RULES.baseIntel, lvl - G.RULES.baseIntel), each(1, ' points')])}
       ${mean(2, `${t.out[2]} research a day`, 'Buys upgrades in the Lab.', [adds('research', 0, t.out[2]), each()])}
       ${mean(3, `${t.income} funds a day`, 'Pays for new sectors.', [adds('funds', G.RULES.baseFunds, G.worth(3, t.out[3])), each(G.RULES.fundsPer)])}
-      ${mean(4, `${t.out[4]} healing`, `Wounded crew recover in ${some(t.heal, 'day')}.${t.heal > 1 && cure ? `<br>Add ${cure - t.out[4]} healing to recover 1 day quicker.` : ''}`, [adds('healing', 0, t.out[4]), each()])}
+      ${mean(4, `${t.out[4]} healing`, `Wounded crew recover in ${some(t.heal, 'day')}.${t.heal > 1 && cure ? `<br>Add ${cure - t.out[4]} healing to save 1 day.` : ''}`, [adds('healing', 0, t.out[4]), each()])}
     </div></section>`;
 }
 
