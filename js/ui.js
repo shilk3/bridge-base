@@ -331,17 +331,18 @@ const bySkill = (list, d, up) => d === null ? list : list.sort((a, b) => (b.apt[
 // Someone in a list: their job, experience and grades. by marks the skills that matter.
 function person(c, d, act, on, by = []) {
   const top = Math.max(...c.apt);
-  const who = `<span><b>${esc(c.name)}</b><small><u class="${d >= 0 ? `bd${d}` : ''}">${d >= 0 ? G.DEPTS[d].name : c.out ? 'Away' : 'Barracks'}${c.apt[d] === top ? ' ✓' : ''}</u>${d >= 0 ? ` ${c.apt[d] < 6 ? `${Math.floor(c.xp[d])}/${G.RULES.grow[c.apt[d]]}` : 'Top grade'}` : ''}${G.ready(c) ? d >= 0 && G.settling(c, d) ? ' <em>Starts tomorrow</em>' : '' : ` <em>${state(c).replace(/^Away, (\d+ days?)/, '$1 left')}</em>`}${star(c)}</small></span>`, marks = c.apt.map((a, k) => `<i class="${a === top ? 'top' : ''} ${by.includes(k) ? 'by' : ''} ${d === k ? `bd${k}` : ''}" title="${G.DEPTS[k].name}">${G.GRADES[a]}</i>`).join('');
-  if (act !== 'pick') return `<button data-k="c${c.id}" data-do="${act}" data-v="${c.id}" aria-pressed="${on}">${who}${marks}</button>`;
-  // On the Crew screen the name opens their record, and the grades select them.
-  return `<div class="who ${on ? 'on' : ''}"><button class="tag" data-k="n${c.id}" data-do="file" data-v="${c.id}" aria-expanded="${filed === c.id}">${who}</button><button class="marks" data-k="c${c.id}" data-do="pick" data-v="${c.id}" aria-pressed="${on}" aria-label="Select ${esc(c.name)}. ${c.apt.map((a, k) => `${G.DEPTS[k].name} ${G.GRADES[a]}`).join(', ')}">${marks}</button></div>${filed === c.id ? record(c) : ''}`;
+  const job = `<small><u class="${d >= 0 ? `bd${d}` : ''}">${d >= 0 ? G.DEPTS[d].name : c.out ? 'Away' : 'Barracks'}${c.apt[d] === top ? ' ✓' : ''}</u>${d >= 0 ? ` ${c.apt[d] < 6 ? `${Math.floor(c.xp[d])}/${G.RULES.grow[c.apt[d]]}` : 'Top grade'}` : ''}${G.ready(c) ? d >= 0 && G.settling(c, d) ? ' <em>Starts tomorrow</em>' : '' : ` <em>${state(c).replace(/^Away, (\d+ days?)/, '$1 left')}</em>`}${star(c)}</small>`, marks = c.apt.map((a, k) => `<i class="${a === top ? 'top' : ''} ${by.includes(k) ? 'by' : ''} ${d === k ? `bd${k}` : ''}" title="${G.DEPTS[k].name}">${G.GRADES[a]}</i>`).join('');
+  if (act !== 'pick') return `<button data-k="c${c.id}" data-do="${act}" data-v="${c.id}" aria-pressed="${on}"><span><b>${esc(c.name)}</b>${job}</span>${marks}</button>`;
+  // On the Crew screen the name opens their record, and the rest of the row selects them.
+  return `<div class="who ${on ? 'on' : ''}"><span><button class="tag" data-k="n${c.id}" data-do="file" data-v="${c.id}" aria-expanded="${filed === c.id}"><b>${esc(c.name)}</b></button>${job}</span><button class="marks" data-k="c${c.id}" data-do="pick" data-v="${c.id}" aria-pressed="${on}" aria-label="Select ${esc(c.name)}. ${c.apt.map((a, k) => `${G.DEPTS[k].name} ${G.GRADES[a]}`).join(', ')}">${marks}</button></div>${filed === c.id ? record(c, on) : ''}`;
 }
 // What someone has done, and how far they are from their next grade in every department.
-function record(c) {
+function record(c, on) {
   const { won, lost, hurt } = c.rec, left = G.RULES.veteran - won;
   return `<div class="file"><div class="facts">${box('', 'Won', won, won === 1 ? 'time' : 'times')}${box('', 'Failed', lost, lost === 1 ? 'time' : 'times')}${box('', 'Wounded', hurt, hurt === 1 ? 'time' : 'times')}</div>
     <p>${left > 0 ? `<b>${some(left, 'more win')}</b> to become a veteran.` : '<b>★ Veteran.</b> Not wounded when an operation fails, unless the whole team are veterans.'}</p>
-    <ul class="skill">${G.DEPTS.map((q, d) => { const a = c.apt[d], need = G.RULES.grow[a], n = Math.floor(c.xp[d]); return `<li>${icon(d)}<b>${q.name}</b><b>${G.GRADES[a]}</b>${a < 6 ? `<s aria-hidden="true"><i style="width:${Math.min(100, n / need * 100)}%"></i></s><span>${n}/${need} to ${G.GRADES[a + 1]}</span>` : '<s></s><span>Top grade</span>'}</li>`; }).join('')}</ul></div>`;
+    <ul class="skill">${G.DEPTS.map((q, d) => { const a = c.apt[d], need = G.RULES.grow[a], n = Math.floor(c.xp[d]); return `<li>${icon(d)}<b>${q.name}</b><b>${G.GRADES[a]}</b>${a < 6 ? `<s aria-hidden="true"><i style="width:${Math.min(100, n / need * 100)}%"></i></s><span>${n}/${need} to ${G.GRADES[a + 1]}</span>` : '<s></s><span>Top grade</span>'}</li>`; }).join('')}</ul>
+    <button class="${on ? '' : 'go'}" data-k="move${c.id}" data-do="pick" data-v="${c.id}">${on ? 'Don’t move' : `Move ${esc(c.name)}`}</button></div>`;
 }
 
 // A price that fits on a small platform, such as 840, 1.1k or 38k.
@@ -397,7 +398,7 @@ const PANELS = {
     return `<h2>Crew</h2><p>You have ${S.crew.length} crew, and room for ${room} more.</p>
       ${postButton()}
       <h3 class="band" id="showing">Filter crew</h3><div class="chips" role="group" aria-labelledby="showing">${views.map(([v, n]) => `<button class="${v >= 0 ? `bd${v}` : v === 'misfit' ? 'wide' : ''}" data-k="f${v}" data-do="crewOf" data-v="${v}" aria-pressed="${show === v}">${n} <b>${S.crew.filter(is(v)).length}</b></button>`).join('')}</div>
-      <h3 class="band">Crew list</h3><p class="muted">Tap a skill to sort by it, and again for lowest first. Tap a name to see their record. Tap someone’s grades to select them, then choose where they go. The coloured grade is for the job they have now, and a tick means it’s their best skill. Numbers such as 5/16 are experience towards their next grade.</p>
+      <h3 class="band">Crew list</h3><p class="muted">Tap a skill to sort by it, and again for lowest first. Tap a name to see their record. <b>To move people, tap anywhere else on their row</b>, then choose where they go. The coloured grade is for the job they have now, and a tick means it’s their best skill. Numbers such as 5/16 are experience towards their next grade.</p>
       <p class="muted"><b>Changing department costs a day.</b> People make nothing on their first day in a new one.</p>
       <div class="staff"><div class="head"><button data-k="pickall" data-do="pickAll" ${list.length ? '' : 'disabled'}>${list.length && list.every(c => picked.has(c.id)) ? 'Select none' : 'Select all'}</button>${skills('sort', sortBy, sortUp)}</div>
       ${list.map(c => person(c, posts.get(c.id), 'pick', picked.has(c.id), sortBy === null ? [] : [sortBy])).join('') || '<p>Nobody here.</p>'}</div>
@@ -570,7 +571,7 @@ const ACT = {
   stay: () => { confirmQuit = false; },
   quit2: () => { G.abandon(S); confirmQuit = false; scrollTo(0, 0); },
   post: () => { G.postIdle(S); msg = report() ? '' : 'Everyone who fits has a post.'; },
-  byHand: () => { ACT.tab('crew'); show = 'idle'; jump = 'showing'; },
+  byHand: () => { ACT.tab('crew'); show = 'idle'; jump = 'showing'; msg = 'Tap the people you want to move, then choose where they go.'; },
   past: v => { logY = scrollY; old = +v; scrollTo(0, 0); },
   back: () => { requestAnimationFrame(() => scrollTo(0, logY)); },
   older: () => { older = !older; },
@@ -638,7 +639,8 @@ const ACT = {
 };
 
 document.addEventListener('click', ev => {
-  const b = ev.target.closest('button[data-do]');
+  // On the Crew screen, anywhere on a row but the name selects that person.
+  const b = ev.target.closest('button[data-do]') || ev.target.closest('.who')?.querySelector('.marks');
   if (b && !b.disabled) {
     // Changing sector must not move the page, even if something above it grows or the page gets shorter.
     const y = b.dataset.do === 'sector' ? $('sectors').getBoundingClientRect().top : null;

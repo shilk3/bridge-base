@@ -248,7 +248,9 @@ h3.band,.band h3{font:400 20px/1.15 "Saira Stencil One",Impact,sans-serif}
 .branch .band{padding-block:8px}.branch h3{display:flex;align-items:center;gap:10px}.branch h3 svg{width:30px;height:30px}
 #tools>button{flex:1 1 auto}
 .who{display:grid;grid-template-columns:minmax(0,1fr) auto;background:var(--tint);border-radius:6px}.who.on{box-shadow:inset 0 0 0 3px var(--accent)}
-.who button{background:none;font-weight:400;font-size:15px;line-height:1.25;text-align:left}.who .tag{padding:4px 2px 4px 10px}.who .tag b{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
+.who{cursor:pointer}.who>span{padding:4px 2px 4px 10px;font-size:15px;line-height:1.25}
+.who button{background:none;font-weight:400;font-size:15px;line-height:1.25;text-align:left}
+.who .tag{min-height:0;padding:3px 6px 3px 0}.who .tag b{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
 .who .marks{display:grid;grid-template-columns:repeat(5,32px);gap:2px;align-items:center;padding:4px 6px 4px 2px}
 .vet{color:var(--accent-ink)}
 .file{border:2px solid var(--line);border-radius:6px;padding:10px;display:grid;gap:10px;margin-bottom:6px}
