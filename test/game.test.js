@@ -146,6 +146,29 @@ test('a full plan takes no more bridges, and never removes one by surprise', () 
   G.build(S);
   if (!m.over) { assert.equal(G.plannedCount(m), 0); assert.equal(m.undos, 2); }
 });
+test('a cross from a full plan goes when the plan is built, and a chosen one stays', () => {
+  for (let tries = 0, seen = 0; seen < 5; tries++) {
+    assert.ok(tries < 200);
+    const { S } = mission(3), m = S.mission, n = m.p.edges.length, free = e => G.room(m.p, G.withPlan(m), e) > 0;
+    m.cap = 1; m.no = [];
+    const mine = m.p.edges.findIndex((_, e) => free(e) && !m.p.sol[e]);
+    if (mine < 0) continue;
+    G.plan(S, mine); G.plan(S, mine); // a bridge, then a cross
+    assert.deepEqual([m.no, m.plan], [[mine], {}]);
+    const right = m.p.sol.findIndex(v => v > 0);
+    G.plan(S, right);
+    const extra = Array.from({ length: n }, (_, e) => e).find(e => e !== mine && e !== right && free(e));
+    if (extra === undefined) continue;
+    const before = G.planStep(m, extra);
+    G.plan(S, extra); assert.ok(m.no.includes(extra)); assert.equal(m.why, 'full');
+    const crossed = G.planStep(m, extra);
+    G.takeBack(S, before); assert.ok(!m.no.includes(extra));
+    G.takeBack(S, crossed); assert.ok(m.no.includes(extra));
+    G.build(S); assert.ok(!m.over);
+    assert.deepEqual([m.no, m.full], [[mine], []]);
+    seen++;
+  }
+});
 test('one wrong bridge fails the operation however strong you are', () => {
   const { S } = mission(3), e = wrongGap(S.mission);
   G.plan(S, e);

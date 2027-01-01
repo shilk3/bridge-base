@@ -730,7 +730,8 @@ export const room = (p, all, e) => blocked(p, all, e) ? 0 : Math.min(2 - all[e],
 
 // Set the plan for one gap. Taking planned bridges away costs an undo, but the gap being worked on (m.hot)
 // can change freely as long as it ends up with as many as it had when the player came to it.
-function put(m, e, n, no) {
+// full marks a cross that is only there because the plan was full, which goes when the plan is built.
+function put(m, e, n, no, full = false) {
   const hot = m.hot?.e === e ? m.hot : { e, had: m.plan[e] || 0, paid: false }, paid = n < hot.had;
   const left = m.undos - paid + hot.paid;
   if (left < 0) return false;
@@ -739,6 +740,8 @@ function put(m, e, n, no) {
   if (n) m.plan[e] = n; else delete m.plan[e];
   m.no = m.no.filter(q => q !== e);
   if (no) m.no.push(e);
+  m.full = (m.full || []).filter(q => q !== e);
+  if (no && full) m.full.push(e);
   return true;
 }
 
@@ -759,16 +762,16 @@ export function plan(S, e) {
     if (now && m.hot?.e !== e) { m.hot = { e, had: now, paid: false }; return false; }
   }
   if (!now && (!m.why || m.vals[e])) return false; // nothing fits here and there is nothing to take away
-  if (put(m, e, 0, !m.vals[e])) return true;
+  if (put(m, e, 0, !m.vals[e], m.why === 'full' && !now)) return true;
   m.why = 'undos';
   return m.hot?.e === e && now > m.hot.had && put(m, e, m.hot.had, false);
 }
 
 // The Undo button: put a gap back to how it was before a step.
-export const planStep = (m, e) => ({ e, n: m.plan[e] || 0, no: m.no.includes(e) });
-export function takeBack(S, { e, n, no }) {
+export const planStep = (m, e) => ({ e, n: m.plan[e] || 0, no: m.no.includes(e), full: !!m.full?.includes(e) });
+export function takeBack(S, { e, n, no, full }) {
   const m = S.mission;
-  m.why = put(m, e, n, no) ? '' : 'undos';
+  m.why = put(m, e, n, no, full) ? '' : 'undos';
   return !m.why;
 }
 
@@ -783,6 +786,7 @@ export function build(S) {
     if (m.vals[e] + add > m.p.sol[e]) bad.push(e); else m.vals[e] += add;
   }
   m.plan = {}; m.hot = null; m.why = '';
+  m.no = m.no.filter(e => !m.full?.includes(e)); m.full = [];
   if (bad.length) { m.bad = bad; return close(S, false); }
   return status(m.p, m.vals).solved ? close(S, true) : { misses: 0 };
 }
