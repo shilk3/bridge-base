@@ -111,10 +111,11 @@ function mini(s) {
 const WHY = { full: m => `Your plan is full at ${some(m.cap, 'bridge')}. Build some before you plan more.`, undos: () => 'You have no undos left, so planned bridges have to stay.' };
 
 const report = () => S.mission?.over || S.report;
+const past = () => !S.mission && !S.report && tab === 'ops' && S.log[old]?.report || null; // an old report being read
 
 function goal() {
-  const m = S.mission, r = report();
-  if (r) return { text: `Day ${r.day} report` };
+  const m = S.mission, r = report() || past();
+  if (r) return { text: `Day ${r.day} report`, label: trade ? '' : 'Close report', act: report() ? 'home' : 'back' };
   if (m?.raid) return { text: `Connect the blue platform to the red one. The enemy arrives in ${m.foe} move${m.foe > 1 ? 's' : ''}.` };
   if (m) return { text: `${m.op.name}: one wrong bridge and it fails.` };
   const step = next();
@@ -204,8 +205,7 @@ function summary(r, past = false) {
     <h3 class="band">Your base after day ${r.day}</h3>
     <table class="change"><tbody>${Object.keys(r.after).map(q => { const d = r.after[q] - r.before[q]; return `<tr><th>${q}</th><td>${r.before[q]}</td><td>${r.after[q]}</td><td class="${d < 0 ? 'down' : ''}">${d ? (d > 0 ? '+' : '−') + Math.abs(d) : 'Same'}</td></tr>`; }).join('')}</tbody></table>
     <p class="muted">Includes the day’s income of ${r.income} funds${r.study ? ` and ${r.study} research` : ''}.</p>
-    ${past ? '<div class="acts"><button class="go" data-k="back" data-do="back">Back to Campaign</button></div>' : `${guiding() ? `${joined.length && postButton() ? '' : `<h3 class="band">What to do next</h3>${postButton() || `<p>${next().text}</p>`}`}${stepList()}` : ''}
-    <div class="acts"><button ${guiding() && open.ok ? '' : 'class="go"'} data-k="home" data-do="home">${guiding() && open.ok ? 'Later' : 'Return to Campaign'}</button></div>`}`;
+    ${past ? '' : `${guiding() ? `${joined.length && postButton() ? '' : `<h3 class="band">What to do next</h3>${postButton() || `<p>${next().text}</p>`}`}${stepList()}` : ''}`}`;
 }
 
 // One box for each bed: solid for crew, hollow for empty.
@@ -383,7 +383,7 @@ const price = n => n < 1000 ? n : `${n < 1e4 ? Math.round(n / 100) / 10 : Math.r
 
 const PANELS = {
   ops() {
-    if (S.log[old]?.report) return summary(S.log[old].report, true);
+    if (past()) return summary(past(), true);
     if (squad) return muster();
     const ready = S.sectors[0].solved, st = G.storyOp(S);
     if (!ready) return '<h2>Campaign</h2><p>Corrigan’s ships have closed the strait. Build a base, gather a crew and break the blockade, one sector at a time.</p>' + stepList();
@@ -469,12 +469,13 @@ function render() {
   if ($('say').textContent !== g.text) $('say').textContent = g.text;
   $('goal').hidden = !g.text;
   $('jump').innerHTML = g.act === 'post' && g.label ? `<div class="acts">${assign.replace(/data-k="/g, '$&top')}</div>` : g.label ? `<button class="go" data-k="jump" data-do="${g.act}" data-v="${g.v ?? ''}">${g.label}</button>` : '';
-  $('goal').classList.toggle('alert', !report() && (!!S.mission?.raid || G.raidDue(S)));
+  $('goal').classList.toggle('alert', !report() && !past() && (!!S.mission?.raid || G.raidDue(S)));
   $('sectors').innerHTML = G.SECTORS.map((c, i) => `<button data-k="s${i}" data-do="sector" data-v="${i}" aria-label="${c.name}" title="${c.name}" aria-pressed="${view === i}" ${i > S.sectors.length ? 'disabled' : ''}>${S.sectors[i] ? mini(S.sectors[i]) : `<span class="shut">${i + 1}</span>`}</button>`).join('');
   const m = S.mission, n = m ? G.plannedCount(m) : 0;
   const r = report();
   document.body.classList.toggle('away', !!(m || r));
   document.body.classList.toggle('report', !!r);
+  document.body.classList.toggle('reading', !!(r || past()));
   // On a phone the sea chart only shows on the Base screen and during a mission.
   $('whole').innerHTML = phone.matches && !m && !r && tab === 'base' && S.sectors[0].solved ? whole() : '';
   $('sector').innerHTML = m || r || !s ? '' : `<h2>${G.SECTORS[view].name}</h2>${s.solved ? `<span>${s.plats.reduce((n, q) => n + q.crew.length, 0)} of ${s.p.isl.reduce((n, q) => n + q[2], 0)} beds</span>` : ''}`;
@@ -759,6 +760,8 @@ function start(kept) {
 }
 // The header stays pinned, so scrolling to something has to stop below it.
 new ResizeObserver(([q]) => document.documentElement.style.setProperty('--note', `${q.target.textContent ? q.target.offsetHeight + 12 : 0}px`)).observe($('note'));
+// The bar over a report is pinned as well, under the header.
+new ResizeObserver(([q]) => document.documentElement.style.setProperty('--goal', `${q.target.offsetHeight}px`)).observe($('goal'));
 new ResizeObserver(([q]) => document.documentElement.style.setProperty('--head', `${q.target.offsetHeight}px`)).observe(document.querySelector('header'));
 const hot = window.claude?.hot;
 hot?.snapshot?.(() => ({ S, view, tab }));

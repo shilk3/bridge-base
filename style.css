@@ -168,7 +168,7 @@ small{font-size:13px;color:var(--soft)}.plats small{white-space:nowrap}
 .to button{padding:6px 0;display:grid;justify-items:center;gap:2px;font-size:12px;line-height:1.2}.to [class^=bd]{color:#0b3038}.to svg,.to .blank{width:28px;height:28px}.to span{font-weight:400}
 dialog{border:0;border-radius:6px;padding:16px;width:min(360px,calc(100vw - 32px));background:var(--panel);color:var(--ink)}dialog[open]{display:grid;gap:12px}dialog::backdrop{background:#0b3038b3}
 .button{display:grid;place-items:center;min-height:44px;border-radius:6px;background:var(--tint);color:inherit;font-weight:600;text-decoration:none}
-@media(max-width:879px){#note:not(:empty){position:sticky;top:calc(8px + var(--head,0px));z-index:2;box-shadow:0 2px 10px #0006}.mover{position:fixed;left:0;right:0;bottom:calc(60px + env(safe-area-inset-bottom));margin:0}#panel:has(.mover){padding-bottom:150px}}
+@media(max-width:879px){#note:not(:empty){position:sticky;top:calc(8px + var(--head,0px) + var(--bar,0px));z-index:2;box-shadow:0 2px 10px #0006}.mover{position:fixed;left:0;right:0;bottom:calc(60px + env(safe-area-inset-bottom));margin:0}#panel:has(.mover){padding-bottom:150px}}
 .staff u{display:inline-block;text-decoration:none;font-weight:600;padding:1px 7px;margin-top:2px;border-radius:4px;border:1px dashed var(--soft);color:var(--ink)}
 .staff u[class^=bd]{border:0;padding:2px 8px}
 .staff .bd0,.chips .bd0{background:#f58a62}.staff .bd1,.chips .bd1{background:#7fb2f0}.staff .bd2,.chips .bd2{background:#c39be6}.staff .bd3,.chips .bd3{background:#f7cf52}
@@ -260,11 +260,13 @@ h3.band,.band h3{font:400 20px/1.15 "Saira Stencil One",Impact,sans-serif}
 .staff .head b{font-size:12px;line-height:16px;white-space:nowrap}
 .staff .head b.long{font-size:9px}
 /* The skills stay in view under the top bar, and under any message, while their list scrolls. */
-.staff .head{position:sticky;top:var(--head,0px);z-index:1;background:var(--panel);margin:0 -16px;padding:4px 22px 4px 16px}
-@media(max-width:879px){.staff .head{top:calc(var(--head,0px) + var(--note,0px))}}
+.staff .head{position:sticky;top:calc(var(--head,0px) + var(--bar,0px));z-index:1;background:var(--panel);margin:0 -16px;padding:4px 22px 4px 16px}
+@media(max-width:879px){.staff .head{top:calc(var(--head,0px) + var(--bar,0px) + var(--note,0px))}}
 /* Difficulty is as tall as the rewards beside it, one or two. */
 .facts.pairs>:first-child:nth-last-child(3){grid-row:span 2}
 .staff .head strong{font-size:12.5px;line-height:25px}.staff .head button>b:empty{height:16px}
 .staff i.best{color:var(--ink);font-weight:700}
 @media(max-width:350px){.staff .head,.staff>button{grid-template-columns:minmax(0,1fr) repeat(6,23px)}.who .marks{grid-template-columns:repeat(6,23px)}.staff .head svg{width:22px;height:22px}.staff .head strong{font-size:11px;line-height:22px}.staff .head b{font-size:11px}.staff u[class],.staff u[class^=bd]{padding-inline:5px}}
 .slots{display:grid;gap:6px}.slots>div{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:60px;padding:8px 8px 8px 12px;background:var(--tint);border-radius:6px}.slots small{display:block;font-size:14px}.slots .now{padding:0 14px;color:var(--good)}.slots button{background:var(--panel)}.slots button.go{background:var(--accent)}
+.reading{--bar:var(--goal,0px)}.reading #goal{position:sticky;top:var(--head,0px);z-index:3;flex-wrap:nowrap}.reading #say{flex:1 1 auto;font-weight:600}.reading #jump{flex:none}.reading #jump>button{width:auto}
+.report .puzzle{touch-action:auto}
