@@ -598,6 +598,32 @@ function addCrew(S, n) {
   return joined;
 }
 
+// Recruits there was no room for wait a day in S.extra = { crew, pay }. Each can take someone's place,
+// or pay for passage, which they also do if nothing is decided.
+export const extras = S => S.extra?.crew || [];
+export const spare = S => beds(S) + barracks(S) - S.crew.length;
+const settled = (S, id) => { S.extra.crew = S.extra.crew.filter(c => c.id !== id); if (!S.extra.crew.length) delete S.extra; };
+export function takePassage(S, id) {
+  const c = extras(S).find(q => q.id === id);
+  if (!c) return 0;
+  const { pay } = S.extra;
+  S.funds += pay;
+  settled(S, id);
+  note(S, `${c.name} paid ${pay} funds for passage.`, true);
+  return pay;
+}
+// gone is who leaves for good. Nobody has to if room has turned up since.
+export function takeOn(S, id, gone = null) {
+  const c = extras(S).find(q => q.id === id), old = gone === null ? null : crewById(S, gone);
+  if (!c || (S.mission && !S.mission.over) || (old ? !ready(old) : gone !== null || spare(S) < 1)) return false;
+  if (old) { unassign(S, gone); S.crew = S.crew.filter(q => q.id !== gone); }
+  S.crew.push(c);
+  settled(S, id);
+  note(S, `${c.name} joined${old ? `, and ${old.name} left the base` : ''}.`, true);
+  return true;
+}
+const sendOff = S => { for (const c of extras(S)) takePassage(S, c.id); };
+
 function wound(S, n, ids = platforms(S).filter(q => q.pl.dept === 0).flatMap(q => q.pl.crew)) {
   const fit = S.crew.filter(c => ids.includes(c.id) && !c.hurt), names = [];
   const days = totals(S).heal;
@@ -630,8 +656,10 @@ function train(S, op, team) {
 // Settle an operation. team is who went, one for each place in op.team.
 export const passage = t => Math.round(RULES.passage * (1 + t) / 10) * 10;
 export function finishOp(S, op, won, team = []) {
+  sendOff(S);
   const count = () => ({ Power: totals(S).power, Intel: planLimit(S), Research: S.rp, Funds: S.funds, Crew: S.crew.length });
   const r = { won, name: op.name, kind: op.kind, finale: !!op.finale, day: S.day, before: count(), cash: 0, rp: 0, recruits: [], lost: 0, hurt: [], up: [] };
+  let extra = null;
   for (const id of team) { const c = crewById(S, id); rest(S, c); c.out = awayFor(S, op) + 1; } // endDay takes one off straight away
   const went = team.map(id => crewById(S, id)), old = went.filter(veteran);
   for (const c of went) c.rec[won ? 'won' : 'lost']++;
@@ -646,13 +674,18 @@ export function finishOp(S, op, won, team = []) {
     r.recruits = joined.map(c => c.id);
     r.joined = joined.map(c => ({ name: c.name, apt: [...c.apt] })); // as they were on the day
     r.lost = want - r.recruits.length;
-    // People you have no room for pay for passage instead.
-    r.cash = (op.kind === 'funds' ? op.reward : op.cash || 0) + r.lost * passage(tier(S));
+    if (r.lost) {
+      const from = S.crew.length, pay = passage(tier(S));
+      for (let i = 0; i < r.lost; i++) S.crew.push(recruit(S)); // in the crew for a moment, so that names stay unique
+      extra = { crew: S.crew.splice(from), pay };
+    }
+    r.cash = op.kind === 'funds' ? op.reward : op.cash || 0;
     S.funds += r.cash;
     const got = r.recruits.length;
     if (r.cash) gains.push(`${r.cash} funds`);
     if (r.rp) gains.push(`${r.rp} research`);
     if (got) gains.push(`${got} recruit${got > 1 ? 's' : ''}`);
+    if (r.lost) gains.push(`${r.lost} recruit${r.lost > 1 ? 's' : ''} you had no room for`);
     r.up = train(S, op, team);
     if (op.kind === 'story') { S.story++; S.side = 0; if (!stage(S).of) S.won = true; }
     else if (op.kind !== 'raid') S.side++;
@@ -673,6 +706,7 @@ export function finishOp(S, op, won, team = []) {
   const t = totals(S);
   r.income = t.income; r.study = t.out[2]; r.heal = t.heal;
   endDay(S);
+  if (extra) S.extra = extra;
   r.after = count();
   r.text = text;
   return r;
@@ -842,6 +876,7 @@ export const canLaunchAny = S => [storyOp(S), ...S.ops].some(o => o && canLaunch
 export function restUntilHealed(S) { for (let n = strikeHeal(S); n > 0 && !raidDue(S); n--) endDay(S); }
 
 export function endDay(S) {
+  sendOff(S);
   const t = totals(S);
   for (const q of platforms(S)) for (const id of q.pl.crew) crewById(S, id).job = q.pl.dept;
   S.day++;

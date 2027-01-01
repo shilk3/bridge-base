@@ -237,12 +237,36 @@ test('winning teaches everyone at work, and enough of it raises a grade', () => 
   assert.deepEqual(G.finishOp(S, job, true).up, [{ name: a.name, dept: 2, grade: 2 }]);
   assert.deepEqual([a.apt[2], ...[a, b, c].map(q => Math.max(...q.xp))], [2, 0, 0, 0]);
 });
-test('recruits with no room pay for passage', () => {
+const crowded = (free = 0, reward = 2) => {
   const S = built();
-  while (S.crew.length < G.beds(S) + G.barracks(S) - 1) S.crew.push(G.recruit(S));
-  const funds = S.funds, r = G.finishOp(S, { kind: 'crew', name: 'Test', reward: 3, diff: 1 }, true);
-  assert.deepEqual([r.recruits.length, r.lost, r.cash], [1, 2, 2 * G.passage(0)]);
-  assert.equal(S.funds, funds + r.cash + r.income);
+  while (S.crew.length < G.beds(S) + G.barracks(S) - free) S.crew.push(G.recruit(S));
+  S.sectors[0].plats.forEach((_, i) => G.setDept(S, 0, i, i % 5));
+  G.autoStaff(S);
+  return { S, r: G.finishOp(S, { kind: 'crew', name: 'Test', reward, diff: 1 }, true) };
+};
+test('recruits with no room wait for a choice, and pay for passage if there is none', () => {
+  const { S, r } = crowded(1, 3);
+  assert.deepEqual([r.recruits.length, r.lost, r.cash, G.extras(S).length, S.extra.pay], [1, 2, 0, 2, G.passage(0)]);
+  assert.equal(new Set([...S.crew, ...G.extras(S)].map(c => c.name)).size, S.crew.length + 2, 'names stay unique');
+  assert.match(S.log[0].text, /1 recruit and 2 recruits you had no room for/);
+  const back = JSON.parse(JSON.stringify(S)), funds = S.funds, size = S.crew.length;
+  assert.ok(G.readSave(G.saveCode(S)).extra, 'a save keeps them');
+  assert.equal(G.takePassage(S, G.extras(S)[0].id), G.passage(0));
+  assert.equal(S.funds, funds + G.passage(0)); assert.equal(G.extras(S).length, 1);
+  const income = G.totals(back).income; G.endDay(back);
+  assert.deepEqual([back.funds, back.crew.length, back.extra], [funds + income + 2 * G.passage(0), size, undefined]);
+});
+test('a recruit can take the place of someone who is home and well', () => {
+  const { S } = crowded(), [a, b] = G.extras(S), size = S.crew.length, funds = S.funds;
+  const old = S.crew.find(c => G.postOf(S, c.id)), q = G.postOf(S, old.id), n = q.pl.crew.length;
+  assert.equal(G.takeOn(S, a.id), false, 'still no room');
+  old.hurt = 2; assert.equal(G.takeOn(S, a.id, old.id), false); old.hurt = 0;
+  assert.equal(G.takeOn(S, a.id, 99999), false);
+  assert.ok(G.takeOn(S, a.id, old.id));
+  assert.equal(G.takeOn(S, a.id, S.crew[0].id), false, 'only once');
+  assert.deepEqual([S.crew.length, S.funds, q.pl.crew.length, S.crew.includes(a), S.crew.includes(old)], [size, funds, n - 1, true, false]);
+  S.crew.splice(S.crew.findIndex(c => !G.postOf(S, c.id)), 1); // room turns up
+  assert.ok(G.takeOn(S, b.id)); assert.equal(S.extra, undefined);
 });
 test('every upgrade changes something', () => {
   for (const t of G.TECH) { const S = built(); S.rp = 1e6; const row = G.branch(t.in); S.tech = row.slice(0, row.indexOf(t)).map(q => q.id); const was = Object.keys(t.fx).map(k => G.bonus(S, k)); assert.ok(G.research(S, t.id)); Object.entries(t.fx).forEach(([k, v], i) => assert.ok(Math.abs(G.bonus(S, k) - was[i] - v) < 1e-9)); assert.equal(G.research(S, t.id), false); }
