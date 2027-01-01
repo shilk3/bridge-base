@@ -31,7 +31,7 @@ export const RULES = {
   sideMin: 0.45, sideMax: 0.95,
   // Teams, from the start of the campaign to the end: how many people, and the grade their leader needs. Then the days
   // they are away, and the experience each brings back from a win in the skill they went for.
-  teamSize: { side: [2, 4], story: [3, 6] }, teamGrade: [3.2, 5.8], awayDays: { side: 2, story: 4 }, teamXp: 3,
+  teamSize: { side: [2, 4], story: [3, 6] }, teamGrade: [3.2, 5.8], awayDays: { side: 2, story: 4 }, awaySpread: 1, teamXp: 3,
   // Places that need one person with two skills. Story teams get one more from each of these sectors on, counting from 0.
   // In side teams it is a chance, which grows by this much with every sector.
   bothFrom: [1, 3, 5], bothChance: 0.12,
@@ -494,7 +494,7 @@ export function rollOps(S) {
     used.push(name);
     const fog = Math.random() < fogs, rich = Math.random() < good, [lo, hi] = RULES.fogHide;
     const pay = (fog ? RULES.fogPay : 1) * (rich ? RULES.goodPay : 1), reward = sideReward(kind, n, f);
-    return { kind, name, good: rich, diff: Math.round(base * f), reward: kind === 'crew' ? reward + fog + rich : Math.round(reward * pay), n: sideSize(n, f), team: rollTeam(kind, n, f), fog: fog ? lo + (hi - lo) * Math.random() : 0 };
+    return { kind, name, good: rich, diff: Math.round(base * f), reward: kind === 'crew' ? reward + fog + rich : Math.round(reward * pay), n: sideSize(n, f), team: rollTeam(kind, n, f), shift: rollShift(), fog: fog ? lo + (hi - lo) * Math.random() : 0 };
   });
   S.recent = used.slice(-24);
   ease(S);
@@ -520,14 +520,17 @@ export function rollTeam(kind, t, f = 0.7, rand = Math.random) {
     return n < both ? [[d, g], [(d + 1 + Math.floor(rand() * 4)) % 5, Math.max(least, g - 1)]] : [[d, g]];
   });
 }
+// Days more or less than usual that the team is away.
+const rollShift = (rand = Math.random) => Math.floor(rand() * (RULES.awaySpread * 2 + 1)) - RULES.awaySpread;
+const storyShift = (S, k, i) => rollShift(rng(S.seed + k * 971 + i * 5039 + 2));
 // Story teams are settled when the campaign begins, so they can be planned for.
 const storyTeam = (S, k, i) => rollTeam('story', k + i / S.chapters[k].ops.length, i === S.chapters[k].ops.length - 1 ? 0.95 : 0.7, rng(S.seed + k * 613 + i * 7193 + 1));
 export const laterOps = S => {
   const { k, i, of } = stage(S);
-  return Array.from({ length: Math.max(0, (of || 0) - i - 1) }, (_, n) => ({ name: CHAPTERS[k].ops[S.chapters[k].ops[i + 1 + n]][0], team: storyTeam(S, k, i + 1 + n) }));
+  return Array.from({ length: Math.max(0, (of || 0) - i - 1) }, (_, n) => ({ name: CHAPTERS[k].ops[S.chapters[k].ops[i + 1 + n]][0], team: storyTeam(S, k, i + 1 + n), kind: 'story', shift: storyShift(S, k, i + 1 + n) }));
 };
 export const meets = (c, place) => place.every(([d, g]) => c.apt[d] >= g);
-export const awayFor = op => RULES.awayDays[op.kind === 'story' ? 'story' : 'side'];
+export const awayFor = op => RULES.awayDays[op.kind === 'story' ? 'story' : 'side'] + (op.shift || 0);
 // A team for the operation from the crew who are ready, best suited first, or null if there isn't one.
 export function pickTeam(S, op) {
   const team = op.team || [], free = S.crew.filter(ready), who = new Map();
@@ -558,7 +561,7 @@ export const storyNeed = S => { const { k, i } = now(S); return S.chapters[k].ne
 export function storyOp(S) {
   const o = now(S);
   if (!stage(S).of || !S.sectors[o.k]?.solved) return null;
-  return { kind: 'story', ...o, team: storyTeam(S, o.k, o.i), ...storyReward(tier(S), o.finale), n: storySize(tier(S), o.finale), locked: Math.max(0, storyNeed(S) - S.side) };
+  return { kind: 'story', ...o, team: storyTeam(S, o.k, o.i), shift: storyShift(S, o.k, o.i), ...storyReward(tier(S), o.finale), n: storySize(tier(S), o.finale), locked: Math.max(0, storyNeed(S) - S.side) };
 }
 
 // Unlocked, and the base has the power for it. Launching also takes a team.

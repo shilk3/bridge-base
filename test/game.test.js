@@ -742,3 +742,14 @@ test('experience past the next grade in a converted save becomes the grade', () 
   G.migrate(S);
   assert.deepEqual([c.apt[1], c.xp], [2, [0, 0, 0, 0, 0]]);
 });
+
+test('teams are away a day more or less than usual, and story days stay the same', () => {
+  const seen = { side: new Set(), story: new Set() };
+  for (let seed = 1; seed < 40; seed++) {
+    const S = built(); S.seed = seed; G.rollOps(S);
+    S.ops.forEach(o => seen.side.add(G.awayFor(o)));
+    const later = G.laterOps(S).map(G.awayFor); later.forEach(d => seen.story.add(d));
+    S.story++; assert.equal(G.awayFor(G.storyOp(S)), later[0]);
+  }
+  assert.deepEqual([...seen.side].sort(), [1, 2, 3]); assert.deepEqual([...seen.story].sort(), [3, 4, 5]);
+});
