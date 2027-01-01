@@ -234,3 +234,5 @@ dialog{max-height:calc(100dvh - 32px);overflow-y:auto}
 @media(max-width:350px){.plats small{white-space:normal}}
 .chips .wide{grid-column:span 2}
 .band.sub{background:light-dark(#0d6b6c,#124a52);font-size:20px;margin-top:0}
+/* A launch button that can't be used says why, so it has to be readable. */
+.op .launch button:disabled{opacity:1;background:var(--tint);color:var(--ink);border:2px dashed var(--soft);line-height:1.25}

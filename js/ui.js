@@ -340,7 +340,7 @@ const PANELS = {
     const row = (o, id) => {
       const ok = G.strong(S, o);
       return `<li class="row op"><h3>${o.name}${o.good ? ' <b class="goodtag">Well paid</b>' : ''}${o.fog ? ' <b class="fogtag">Fog</b>' : ''}</h3>${o.text ? `<p>${o.text}</p>` : ''}${facts(o)}${teamLine(o)}
-        <div class="launch"><button class="${id === 'story' ? 'go' : ''}" data-k="op${id}" data-do="op" data-v="${id}" ${ok ? '' : 'disabled'}>${o.locked ? 'Locked' : 'Choose team'}</button></div></li>`;
+        <div class="launch"><button class="${id === 'story' ? 'go' : ''}" data-k="op${id}" data-do="op" data-v="${id}" ${ok ? '' : 'disabled'}>${ok ? 'Choose team' : o.locked ? `Locked until you win ${wins(o.locked)}` : `Needs ${Math.ceil(o.diff * G.RULES.minPower)} power, you have ${G.totals(S).power}`}</button></div></li>`;
     };
     const heal = G.strikeHeal(S), rest = st ? G.laterOps(S) : [];
     const full = G.beds(S) + G.barracks(S) - S.crew.length;
