@@ -696,6 +696,7 @@ function start(kept) {
   render();
 }
 // The header stays pinned, so scrolling to something has to stop below it.
+new ResizeObserver(([q]) => document.documentElement.style.setProperty('--note', `${q.target.textContent ? q.target.offsetHeight + 12 : 0}px`)).observe($('note'));
 new ResizeObserver(([q]) => document.documentElement.style.setProperty('--head', `${q.target.offsetHeight}px`)).observe(document.querySelector('header'));
 const hot = window.claude?.hot;
 hot?.snapshot?.(() => ({ S, view, tab }));

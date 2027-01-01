@@ -65,7 +65,7 @@ g[data-i]{cursor:pointer}
 #tools p{flex:1 1 100%;background:#0b3038;padding:8px 12px;border-radius:6px}
 .contract{background:var(--deep);color:#fff;padding:clamp(24px,6vw,56px) 24px;margin:12px 0;border-radius:6px;display:grid;gap:12px;justify-items:start}
 
-#side{background:var(--panel);border-radius:6px;overflow:hidden}
+#side{background:var(--panel);border-radius:6px;overflow:clip}
 #tabs{display:grid;grid-template-columns:repeat(4,1fr);background:var(--tint)}
 #tabs button{border-radius:0;padding:8px 2px;font-size:15px}
 #tabs button[aria-pressed=true]{background:var(--panel);box-shadow:inset 0 4px var(--accent)}
@@ -259,3 +259,6 @@ h3.band,.band h3{font:400 20px/1.15 "Saira Stencil One",Impact,sans-serif}
 .file .facts{grid-template-columns:repeat(3,minmax(0,1fr))}
 .staff .head b{font-size:12px;line-height:16px;white-space:nowrap}
 .staff .head b.long{font-size:10.5px}
+/* The skills stay in view under the top bar, and under any message, while their list scrolls. */
+.staff .head{position:sticky;top:var(--head,0px);z-index:1;background:var(--panel);margin:0 -16px;padding:4px 22px 4px 16px}
+@media(max-width:879px){.staff .head{top:calc(var(--head,0px) + var(--note,0px))}}
