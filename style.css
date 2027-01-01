@@ -155,10 +155,10 @@ small{font-size:13px;color:var(--soft)}.plats small{white-space:nowrap}
 .chips button{padding:6px 2px;font-size:14px;line-height:1.2}.chips b{display:block;font-size:17px}
 .chips button[aria-pressed=true]{background:var(--ink);color:var(--panel)}
 .staff{display:grid;gap:4px}
-.staff .head,.staff>button{display:grid;grid-template-columns:minmax(0,1fr) repeat(5,32px);gap:2px;align-items:center;padding:4px 6px 4px 10px;text-align:left}
-.staff .head{padding-left:0}.staff .head button{padding:4px 2px;font-size:14px;display:grid;justify-items:center;background:none;line-height:1}
+.staff .head,.staff>button{display:grid;grid-template-columns:minmax(0,1fr) repeat(6,27px);gap:2px;align-items:center;padding:4px 6px 4px 10px;text-align:left}
+.staff .head{padding-left:0}.staff .head button{padding:4px 0;font-size:14px;display:grid;justify-items:center;background:none;line-height:1}
 .staff .head button:first-child{background:var(--tint);justify-self:start;align-content:center;padding:4px 10px}
-.staff svg{width:26px;height:26px;border-radius:4px;display:block}.staff .head span{height:12px;font-size:11px}
+.staff svg{width:25px;height:25px;border-radius:4px;display:block}.staff .head span{height:12px;font-size:11px}
 .staff>button{font-weight:400;line-height:1.25;font-size:15px}.staff small{display:block}
 .staff>button[aria-pressed=true]{box-shadow:inset 0 0 0 3px var(--accent)}
 .staff i{font-style:normal;font-weight:600;text-align:center;color:var(--soft);line-height:32px;border-radius:4px}.staff i.top{color:var(--accent-ink);font-weight:700}
@@ -251,16 +251,19 @@ h3.band,.band h3{font:400 20px/1.15 "Saira Stencil One",Impact,sans-serif}
 .who{cursor:pointer}.who>span{padding:4px 2px 4px 10px;font-size:15px;line-height:1.25}
 .who button{background:none;font-weight:400;font-size:15px;line-height:1.25;text-align:left}
 .who .tag{min-height:0;padding:3px 6px 3px 0}.who .tag b{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
-.who .marks{display:grid;grid-template-columns:repeat(5,32px);gap:2px;align-items:center;padding:4px 6px 4px 2px}
+.who .marks{display:grid;grid-template-columns:repeat(6,27px);gap:2px;align-items:center;padding:4px 6px 4px 2px}
 .vet{color:var(--accent-ink)}
 .file{border:2px solid var(--line);border-radius:6px;padding:10px;display:grid;gap:10px;margin-bottom:6px}
 .skill{list-style:none;display:grid;gap:6px;font-size:14px}.skill li{display:grid;grid-template-columns:26px 62px 14px minmax(0,1fr) 78px;gap:8px;align-items:center}.skill span{text-align:right}
 .skill s{height:8px;border-radius:4px;background:var(--line);overflow:hidden;text-decoration:none}.skill li:has(span:only-of-type) s:empty{visibility:hidden}.staff .skill s i{display:block;height:8px;border-radius:0;background:var(--accent)}
 .file .facts{grid-template-columns:repeat(3,minmax(0,1fr))}
 .staff .head b{font-size:12px;line-height:16px;white-space:nowrap}
-.staff .head b.long{font-size:10.5px}
+.staff .head b.long{font-size:9px}
 /* The skills stay in view under the top bar, and under any message, while their list scrolls. */
 .staff .head{position:sticky;top:var(--head,0px);z-index:1;background:var(--panel);margin:0 -16px;padding:4px 22px 4px 16px}
 @media(max-width:879px){.staff .head{top:calc(var(--head,0px) + var(--note,0px))}}
 /* Difficulty is as tall as the rewards beside it, one or two. */
 .facts.pairs>:first-child:nth-last-child(3){grid-row:span 2}
+.staff .head strong{font-size:12.5px;line-height:25px}.staff .head button>b:empty{height:16px}
+.staff i.best{color:var(--ink);font-weight:700}
+@media(max-width:350px){.staff .head,.staff>button{grid-template-columns:minmax(0,1fr) repeat(6,23px)}.who .marks{grid-template-columns:repeat(6,23px)}.staff .head svg{width:22px;height:22px}.staff .head strong{font-size:11px;line-height:22px}.staff .head b{font-size:11px}.staff u[class],.staff u[class^=bd]{padding-inline:5px}}

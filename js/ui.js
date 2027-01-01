@@ -172,11 +172,11 @@ function offer() {
 }
 // Choosing who leaves for them.
 function parting() {
-  const c = G.extras(S).find(q => q.id === trade.id), posts = new Map(G.platforms(S).flatMap(q => q.pl.crew.map(id => [id, q.pl.dept]))), best = q => Math.max(...q.apt), sum = q => q.apt.reduce((a, b) => a + b);
-  const list = bySkill(S.crew.filter(G.ready).sort((a, b) => best(a) - best(b) || sum(a) - sum(b)), trade.by, trade.up), gone = trade.gone === null ? null : G.crewById(S, trade.gone), busy = S.crew.length - list.length;
+  const c = G.extras(S).find(q => q.id === trade.id), posts = new Map(G.platforms(S).flatMap(q => q.pl.crew.map(id => [id, q.pl.dept])));
+  const list = bySkill(S.crew.filter(G.ready), trade.by, trade.up), gone = trade.gone === null ? null : G.crewById(S, trade.gone), busy = S.crew.length - list.length;
   return `<h2>Make room for ${esc(c.name)}</h2><p>Choose who leaves. They go for good, along with their experience.</p><ul class="crew">${crewHead}${crewRow({ ...c, id: undefined }, '<span></span>')}</ul>
     <h3 class="band">Who leaves?</h3>
-    <div class="staff"><div class="head"><small>Tap a skill to sort</small>${skills('tradeSort', trade.by, trade.up)}</div>${list.map(q => person(q, posts.get(q.id), 'leaver', trade.gone === q.id)).join('') || '<p>Nobody is here to let go.</p>'}</div>
+    <div class="staff"><div class="head"><small>Tap a skill to sort</small>${skills('tradeSort', trade.by, trade.up)}</div>${list.map(q => person(q, posts.get(q.id), 'leaver', trade.gone === q.id, [trade.by])).join('') || '<p>Nobody is here to let go.</p>'}</div>
     ${busy ? `<p class="muted">${busy} more ${busy > 1 ? 'are' : 'is'} away or wounded, so can’t leave now.</p>` : ''}
     <div class="sendoff"><button class="go" data-k="part" data-do="part" ${gone ? '' : 'disabled'}>${gone ? `Let ${esc(gone.name)} go` : 'Nobody chosen'}</button><button data-k="stayall" data-do="untrade">Back</button></div>`;
 }
@@ -352,14 +352,16 @@ function muster() {
     <div class="sendoff"><button class="go" data-k="launch" data-do="launch" ${full ? '' : 'disabled'}>${full ? 'Launch' : `${who.length} of ${ids.length} chosen`}</button><button data-k="disband" data-do="disband">Back</button></div>`;
 }
 // The skills along the top of a list of crew. Tapping one sorts by it: best first, then lowest first, then as it was.
-// full has how many crew each department has, and how many beds.
-const skills = (act, by, up, full) => G.DEPTS.map((d, i) => { const on = by === i, how = `Sort by ${d.name}${on ? up ? ', lowest first' : ', best first' : ''}${full ? `. ${full[i].join(' of ')} beds taken` : ''}`; return `<button data-k="sort${i}" data-do="${act}" data-v="${i}" aria-pressed="${on}" aria-label="${how}" title="${how}">${full ? `<b class="${full[i].join('/').length > 4 ? 'long' : ''}" aria-hidden="true">${full[i].join('/')}</b>` : ''}${icon(i)}<span aria-hidden="true">${on ? up ? '▲' : '▼' : ''}</span></button>`; }).join('');
+// full has how many crew each department has, and how many beds. Best is someone's highest grade in anything.
+const BEST = G.DEPTS.length, best = c => Math.max(...c.apt), total = c => c.apt.reduce((a, b) => a + b);
+const arrow = (on, up) => `<span aria-hidden="true">${on ? up ? '▲' : '▼' : ''}</span>`;
+const skills = (act, by, up, full) => `<button data-k="sort${BEST}" data-do="${act}" data-v="${BEST}" aria-pressed="${by === BEST}" aria-label="Sort by highest grade in any skill${by === BEST ? up ? ', lowest first' : ', best first' : ''}">${full ? '<b></b>' : ''}<strong>Best</strong>${arrow(by === BEST, up)}</button>` + G.DEPTS.map((d, i) => { const on = by === i, how = `Sort by ${d.name}${on ? up ? ', lowest first' : ', best first' : ''}${full ? `. ${full[i].join(' of ')} beds taken` : ''}`; return `<button data-k="sort${i}" data-do="${act}" data-v="${i}" aria-pressed="${on}" aria-label="${how}" title="${how}">${full ? `<b class="${full[i].join('/').length > 4 ? 'long' : ''}" aria-hidden="true">${full[i].join('/')}</b>` : ''}${icon(i)}${arrow(on, up)}</button>`; }).join('');
 const nextSort = (by, up, d) => by !== d ? [d, false] : up ? [null, false] : [d, true];
-const bySkill = (list, d, up) => d === null ? list : list.sort((a, b) => (b.apt[d] - a.apt[d]) * (up ? -1 : 1));
+const bySkill = (list, d, up) => d === null ? list : list.sort((a, b) => (d === BEST ? best(b) - best(a) || total(b) - total(a) : b.apt[d] - a.apt[d]) * (up ? -1 : 1));
 // Someone in a list: their job, experience and grades. by marks the skills that matter.
 function person(c, d, act, on, by = []) {
   const top = Math.max(...c.apt);
-  const job = `<small><u class="${d >= 0 ? `bd${d}` : ''}">${d >= 0 ? G.DEPTS[d].name : c.out ? 'Away' : 'Barracks'}${c.apt[d] === top ? ' ✓' : ''}</u>${d >= 0 ? ` ${c.apt[d] < 6 ? `${Math.floor(c.xp[d])}/${G.RULES.grow[c.apt[d]]}` : 'Top grade'}` : ''}${G.ready(c) ? d >= 0 && G.settling(c, d) ? ' <em>Starts tomorrow</em>' : '' : ` <em>${state(c).replace(/^Away, (\d+ days?)/, '$1 left')}</em>`}${star(c)}</small>`, marks = c.apt.map((a, k) => `<i class="${a === top ? 'top' : ''} ${by.includes(k) ? 'by' : ''} ${d === k ? `bd${k}` : ''}" title="${G.DEPTS[k].name}">${G.GRADES[a]}</i>`).join('');
+  const job = `<small><u class="${d >= 0 ? `bd${d}` : ''}">${d >= 0 ? G.DEPTS[d].name : c.out ? 'Away' : 'Barracks'}${c.apt[d] === top ? ' ✓' : ''}</u>${d >= 0 ? ` ${c.apt[d] < 6 ? `${Math.floor(c.xp[d])}/${G.RULES.grow[c.apt[d]]}` : 'Top grade'}` : ''}${G.ready(c) ? d >= 0 && G.settling(c, d) ? ' <em>Starts tomorrow</em>' : '' : ` <em>${state(c).replace(/^Away, (\d+ days?)/, '$1 left')}</em>`}${star(c)}</small>`, marks = `<i class="best ${by.includes(BEST) ? 'by' : ''}" title="Best">${G.GRADES[top]}</i>` + c.apt.map((a, k) => `<i class="${a === top ? 'top' : ''} ${by.includes(k) ? 'by' : ''} ${d === k ? `bd${k}` : ''}" title="${G.DEPTS[k].name}">${G.GRADES[a]}</i>`).join('');
   if (act !== 'pick') return `<button data-k="c${c.id}" data-do="${act}" data-v="${c.id}" aria-pressed="${on}"><span><b>${esc(c.name)}</b>${job}</span>${marks}</button>`;
   // On the Crew screen the name opens their record, and the rest of the row selects them.
   return `<div class="who ${on ? 'on' : ''}"><span><button class="tag" data-k="n${c.id}" data-do="file" data-v="${c.id}" aria-expanded="${filed === c.id}"><b>${esc(c.name)}</b></button>${job}</span><button class="marks" data-k="c${c.id}" data-do="pick" data-v="${c.id}" aria-pressed="${on}" aria-label="Select ${esc(c.name)}. ${c.apt.map((a, k) => `${G.DEPTS[k].name} ${G.GRADES[a]}`).join(', ')}">${marks}</button></div>${filed === c.id ? record(c, on) : ''}`;
@@ -426,7 +428,7 @@ const PANELS = {
     return `<h2>Crew</h2><p>You have ${S.crew.length} crew, and room for ${room} more.</p>
       ${postButton()}
       <h3 class="band" id="showing">Filter crew</h3><div class="chips" role="group" aria-labelledby="showing">${views.map(([v, n]) => `<button class="${v >= 0 ? `bd${v}` : v === 'misfit' ? 'wide' : ''}" data-k="f${v}" data-do="crewOf" data-v="${v}" aria-pressed="${show === v}">${n} <b>${S.crew.filter(is(v)).length}</b></button>`).join('')}</div>
-      <h3 class="band">Crew list</h3><p class="muted">Tap a skill to sort by it, and again for lowest first. Tap a name to see their record. <b>To move people, tap anywhere else on their row</b>, then choose where they go. The numbers above the skills are beds taken, such as 3/4. The coloured grade is for the job they have now, and a tick means it’s their best skill. Numbers such as 5/16 are experience towards their next grade.</p>
+      <h3 class="band">Crew list</h3><p class="muted">Tap a skill to sort by it, and again for lowest first. <b>Best</b> is someone’s highest grade in any skill. Tap a name to see their record. <b>To move people, tap anywhere else on their row</b>, then choose where they go. The numbers above the skills are beds taken, such as 3/4. The coloured grade is for the job they have now, and a tick means it’s their best skill. Numbers such as 5/16 are experience towards their next grade.</p>
       <p class="muted"><b>Changing department costs a day.</b> People make nothing on their first day in a new one.</p>
       <div class="staff"><div class="head"><button data-k="pickall" data-do="pickAll" ${list.length ? '' : 'disabled'}>${list.length && list.every(c => picked.has(c.id)) ? 'Select none' : 'Select all'}</button>${skills('sort', sortBy, sortUp, G.DEPTS.map((_, d) => all.filter(q => q.pl.dept === d).reduce(([n, m], q) => [n + q.pl.crew.length, m + q.cap], [0, 0])))}</div>
       ${list.map(c => person(c, posts.get(c.id), 'pick', picked.has(c.id), sortBy === null ? [] : [sortBy])).join('') || '<p>Nobody here.</p>'}</div>
@@ -589,10 +591,14 @@ const ACT = {
   },
   passage: v => { const c = G.extras(S).find(q => q.id === +v); msg = `${c.name} paid ${G.takePassage(S, +v)} funds for passage.`; },
   welcome: v => { const c = G.extras(S).find(q => q.id === +v); if (G.takeOn(S, +v)) msg = `${c.name} joined, and is waiting in the barracks.`; },
-  trade: v => { logY = scrollY; trade = { id: +v, gone: null, by: null, up: false }; msg = ''; scrollTo(0, 0); },
+  trade: v => { logY = scrollY; trade = { id: +v, gone: null, by: BEST, up: true }; msg = ''; scrollTo(0, 0); },
   untrade: () => { trade = null; requestAnimationFrame(() => scrollTo(0, logY)); },
   leaver: v => { trade.gone = trade.gone === +v ? null : +v; },
-  tradeSort: v => { [trade.by, trade.up] = nextSort(trade.by, trade.up, +v); },
+  tradeSort: v => { // never unsorted: it goes back to the weakest first
+    const was = trade.by;
+    [trade.by, trade.up] = nextSort(was, trade.up, +v);
+    if (trade.by === null) [trade.by, trade.up] = [BEST, was !== BEST];
+  },
   part: () => {
     const c = G.extras(S).find(q => q.id === trade.id), old = G.crewById(S, trade.gone), post = G.postOf(S, old.id);
     if (!G.takeOn(S, trade.id, trade.gone)) return;
