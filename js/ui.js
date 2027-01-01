@@ -201,7 +201,7 @@ function summary(r, past = false) {
     ${r.hurt.length ? `<p><b>Wounded:</b> ${r.hurt.map(esc).join(', ')}. ${r.team?.length ? `${some(r.heal, 'day')} to heal once back.</p>` : `${past ? 'Out for' : 'Resting in the barracks for'} ${some(r.heal, 'day')}.</p>`}` : ''}
     ${past ? r.lost ? `<p>You had no room for ${some(r.lost, 'recruit')}.</p>` : '' : offer()}
     ${joined.length ? `<h3 class="band">New recruits</h3><ul class="crew">${crewHead}${joined.map(c => crewRow(c, '<span></span>')).join('')}</ul>${past ? '' : postButton()}` : ''}
-    ${r.up?.length ? `<h3 class="band">${r.up.length} promotion${r.up.length > 1 ? 's' : ''}</h3><ul class="ups">${r.up.slice(0, 8).map(u => `<li>${icon(u.dept)}<span>${esc(u.name)}</span><b>${G.GRADES[u.grade]} in ${G.DEPTS[u.dept].name}</b></li>`).join('')}</ul>${r.up.length > 8 ? `<p class="muted">And ${r.up.length - 8} more.</p>` : ''}` : ''}
+    ${r.up?.length ? `<h3 class="band">${r.up.length} promotion${r.up.length > 1 ? 's' : ''}</h3><ul class="ups">${r.up.slice(0, 8).map(u => `<li>${icon(u.dept)}<span>${esc(u.name)}</span><b>${G.DEPTS[u.dept].name} ${G.GRADES[u.grade - 1]} to ${G.GRADES[u.grade]}</b></li>`).join('')}</ul>${r.up.length > 8 ? `<p class="muted">And ${r.up.length - 8} more.</p>` : ''}` : ''}
     <h3 class="band">Your base after day ${r.day}</h3>
     <table class="change"><tbody>${Object.keys(r.after).map(q => { const d = r.after[q] - r.before[q]; return `<tr><th>${q}</th><td>${r.before[q]}</td><td>${r.after[q]}</td><td class="${d < 0 ? 'down' : ''}">${d ? (d > 0 ? '+' : '−') + Math.abs(d) : 'Same'}</td></tr>`; }).join('')}</tbody></table>
     <p class="muted">Includes the day’s income of ${r.income} funds${r.study ? ` and ${r.study} research` : ''}.</p>
@@ -365,6 +365,8 @@ function muster() {
 const BEST = G.DEPTS.length, best = c => Math.max(...c.apt), total = c => c.apt.reduce((a, b) => a + b);
 const arrow = (on, up) => `<span aria-hidden="true">${on ? up ? '▲' : '▼' : ''}</span>`;
 const skills = (act, by, up, full) => `<button data-k="sort${BEST}" data-do="${act}" data-v="${BEST}" aria-pressed="${by === BEST}" aria-label="Sort by highest grade in any skill${by === BEST ? up ? ', lowest first' : ', best first' : ''}">${full ? '<b></b>' : ''}<strong>Best</strong>${arrow(by === BEST, up)}</button>` + G.DEPTS.map((d, i) => { const on = by === i, how = `Sort by ${d.name}${on ? up ? ', lowest first' : ', best first' : ''}${full ? `. ${full[i].join(' of ')} beds taken` : ''}`; return `<button data-k="sort${i}" data-do="${act}" data-v="${i}" aria-pressed="${on}" aria-label="${how}" title="${how}">${full ? `<b class="${full[i].join('/').length > 4 ? 'long' : ''}" aria-hidden="true">${full[i].join('/')}</b>` : ''}${icon(i)}${arrow(on, up)}</button>`; }).join('');
+// Once nobody in the barracks is left to assign, the Crew screen goes back to showing everyone.
+const emptied = () => { if (show === 'idle' && !G.idle(S).length) show = 'all'; };
 const nextSort = (by, up, d) => by !== d ? [d, false] : up ? [null, false] : [d, true];
 const bySkill = (list, d, up) => d === null ? list : list.sort((a, b) => (d === BEST ? best(b) - best(a) || total(b) - total(a) : b.apt[d] - a.apt[d]) * (up ? -1 : 1));
 // Someone in a list: their job, experience and grades. by marks the skills that matter.
@@ -631,7 +633,7 @@ const ACT = {
   quit: () => { confirmQuit = true; },
   stay: () => { confirmQuit = false; },
   quit2: () => { G.abandon(S); confirmQuit = false; scrollTo(0, 0); },
-  post: () => { G.postIdle(S); msg = report() ? '' : 'Everyone who fits has a post.'; },
+  post: () => { G.postIdle(S); emptied(); msg = report() ? '' : 'Everyone who fits has a post.'; },
   byHand: () => { ACT.tab('crew'); show = 'idle'; jump = 'showing'; msg = 'Tap the people you want to move, then choose where they go.'; },
   past: v => { logY = scrollY; old = +v; scrollTo(0, 0); },
   back: () => { requestAnimationFrame(() => scrollTo(0, logY)); },
@@ -672,7 +674,7 @@ const ACT = {
     if (d !== null && [...r.moved, ...r.swapped].some(id => { const q = G.postOf(S, id); return q && G.settling(G.crewById(S, id), q.pl.dept); })) msg += ' Anyone new to a department starts tomorrow.';
     if (r.stuck.length) msg += ` ${name} has no room for ${r.moved.length ? `the other ${r.stuck.length}` : people(r.stuck)}.`;
     msg = msg.trim();
-    picked.clear();
+    picked.clear(); emptied();
   },
   move: () => { moving = true; moveNote = ''; },
   copySave: () => {
